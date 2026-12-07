@@ -9,6 +9,29 @@ Gehirn-Software auf dem NVIDIA Jetson; dieses Paket enthält beides, dazu die In
 
 Aufbauanleitung DE/EN, Bau- und Anschlussbuch und Teileliste liegen hier im Ordner `anleitung/`. Digitaler Zwilling und Training: [Momo-Studio](https://github.com/Cap-capon/Momo-Studio). Die komplette Projektbeschreibung steht unten unter „Das Projekt Momo“.
 
+## Was du bekommst
+
+- **Die Gehirn-Software, die in unserem Momo läuft**, für ein NVIDIA Jetson: Hören (whisper.cpp), Denken mit einem lokalen
+  Sprachmodell (llama.cpp), Sprechen mit eigener Stimme, Sehen (Gesichter, Gegenstände), Stimmerkennung, Weckwort „Momo“,
+  Gedächtnis, Alltagsfunktionen (Wecker, Erinnerungen, Wetter, Musik) und Spiele. Alles rechnet auf dem Roboter, ohne Cloud.
+- **Das Dashboard im Browser:** Live-Ansicht (was Momo sieht, hört, denkt und sagt), Gespräche, Gedächtnis, Statistik,
+  Controller, Einstellungen.
+- **Einrichtung und Inbetriebnahme:** Skripte, die den Jetson einrichten, und ein Prüfskript je Modul (Servos, Lagesensor,
+  Strommesser, Fußschalter, Leitung zum Rückenmark, Sensorik, Kopf).
+- **Firmware:** Gesicht für das ELECROW CrowPanel 5″ (fertige Binärdatei), Sensorik vorn (ESP32-S3), Mikrofon (ReSpeaker Lite).
+- **Anleitungen:** Aufbauanleitung Deutsch und Englisch, Bau- und Anschlussbuch, Teileliste mit Links und Preisen.
+
+Voraussetzungen: ein aufgebauter Momo oder ein Open Duck Mini v2 mit Kopf, ein Jetson Orin NX 16 GB (Orin Nano 8 GB geht, der
+Speicher wird knapp) und Erfahrung mit Linux, SSH und Python. Oberfläche, Anleitungen und Code-Kommentare sind Deutsch.
+
+## Was nicht dabei ist
+
+- **Druckdateien:** Bambu-Studio-Projekte und STL gibt es in der Momo Community Edition auf MakerWorld und Printables.
+- **Hardware:** Alle Kaufteile stehen mit Shop-Link und Preis in der Teileliste (`anleitung/Momo_Teileliste_DE-EN.pdf`).
+- **Support und Garantie:** Momo ist ein Hobby- und Forschungsprojekt. Die Software wird so weitergegeben, wie sie ist (Apache 2.0, ohne Gewährleistung). Fragen und Fehler gern als Issue.
+- **Modelle:** Sprachmodell, Stimmen und Erkennungsmodelle laden die Einrichtungsskripte von ihren Anbietern; deren Lizenzen gelten.
+- **Laufen:** Die Steuerung der Beine ist ein eigenes Repo, [Momo-Spine](https://github.com/Cap-capon/Momo-Spine).
+
 ## Was drin ist
 
 | Bereich | Dateien |
@@ -70,10 +93,10 @@ Die Druckdateien (Bambu-Studio-Projekte, STL) liegen in der Momo Community Editi
 
 Momo ist ein laufendes Projekt, kein fertiger Bausatz.
 
-- Gebaut und in Betrieb: Kopf mit Gesicht, Kamera und Mikrofonen, Rumpf, Hals, Gehirn-Software mit Dashboard.
-- Beine: aufgebaut, noch nicht angeschlossen.
-- Laufen: Die Policy wird im digitalen Zwilling trainiert (Repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)), am Roboter läuft Momo noch nicht.
-- Arme und Antennen: konstruiert, noch nicht angeschlossen.
+- Komplett zusammengebaut: Beine, Rumpf, Hals, Kopf mit Gesicht, Kamera und Mikrofonen, Antennen, zwei Arme mit Greifern.
+- In Betrieb: Gehirn-Software mit Dashboard (Hören, Sprechen, Sehen, Gedächtnis), Gesicht, Rückenmark.
+- Laufen: Die Laufpolicy für Momo wird im digitalen Zwilling trainiert (Repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Am Roboter läuft Momo noch nicht; die Gelenke werden gerade eingerichtet.
+- Greifen: mechanisch fertig, Software folgt.
 - Studio und Training werden laufend weiterentwickelt; die Repositories werden aus dem Projekt neu erzeugt.
 
 ### Aufbau
@@ -177,6 +200,18 @@ software on the NVIDIA Jetson; this package contains both, plus the bring-up scr
 the user interface are German. Build guides (DE/EN) and parts list: folder `anleitung/`. Digital twin and training: [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).
 Full project description below under “The Momo project”.
 
+**What you get:** the brain software running in our Momo (listening with whisper.cpp, thinking with a local language model
+via llama.cpp, its own voice, face and object recognition, voice recognition, wake word, memory, everyday functions, games; all
+on the robot, no cloud), the browser dashboard, Jetson setup and one bring-up script per module, firmware for the face, the
+front sensors and the microphone, and the build guides with parts list. Requirements: an assembled Momo or an Open Duck Mini v2
+with a head, a Jetson Orin NX 16 GB (Orin Nano 8 GB works, memory gets tight), and experience with Linux, SSH and Python.
+
+**Not included:** print files (Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables),
+hardware (every purchased part with shop link and price is in the parts list, `anleitung/Momo_Teileliste_DE-EN.pdf`), support or warranty. Momo is a hobby and
+research project; the software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
+Models (language model, voices, recognition) are downloaded by the setup scripts from their providers under their own
+licenses. Walking is a separate repo, [Momo-Spine](https://github.com/Cap-capon/Momo-Spine).
+
 **Contents:** `momo_blick.py` and `*_seite.py` (dashboard server and pages), `web/` (styles, 3D head, fonts, icons),
 `gespraech.py` and friends (listening, thinking, speaking, vision, voice recognition, wake word, memory), bring-up scripts
 per module (order in `INBETRIEBNAHME.md`), Jetson setup scripts, firmware for the CrowPanel face, the ESP32 sensor node and
@@ -214,10 +249,10 @@ Print files (Bambu Studio projects, STL) are part of the Momo Community Edition 
 
 Momo is a work in progress, not a finished kit.
 
-- Built and running: head with face, camera and microphones, body, neck, brain software with dashboard.
-- Legs: assembled, not yet connected.
-- Walking: the policy is trained in the digital twin (repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)); Momo does not walk on the real robot yet.
-- Arms and antennas: designed, not yet connected.
+- Fully assembled: legs, body, neck, head with face, camera and microphones, antennas, two arms with grippers.
+- Running: brain software with dashboard (listening, speaking, vision, memory), face, spine.
+- Walking: Momo's own walking policy is trained in the digital twin (repo [Momo-Studio](https://github.com/Cap-capon/Momo-Studio)). Momo does not walk on the real robot yet; the joints are being calibrated.
+- Grasping: mechanics done, software to follow.
 - Studio and training are under active development; the repositories are regenerated from the project.
 
 ### Architecture
