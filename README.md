@@ -7,6 +7,11 @@ Das Momo Dashboard ist die Bedienoberfläche von Momo, einem zweibeinigen Robote
 denkt und sagt: Live-Ansicht, Gespräch, Gedächtnis, Statistik, Controller, Einstellungen. Das Dashboard ist Teil der
 Gehirn-Software auf dem NVIDIA Jetson; dieses Paket enthält beides, dazu die Inbetriebnahme-Skripte für jedes Modul.
 
+<p align="center">
+  <img src="bilder/momo_foto_vorn.jpg" alt="Momo, fertig gebaut, mit Gesicht auf dem Display" width="36%">
+  <img src="bilder/momo_gesicht_display.jpg" alt="Momos Gesicht auf dem 5-Zoll-Display" width="56%">
+</p>
+
 Aufbauanleitung DE/EN, Bau- und Anschlussbuch und Teileliste liegen hier im Ordner `anleitung/`. Digitaler Zwilling und Training: [Momo-Studio](https://github.com/Cap-capon/Momo-Studio). Die komplette Projektbeschreibung steht unten unter „Das Projekt Momo“.
 
 ## Was du bekommst
@@ -16,6 +21,8 @@ Aufbauanleitung DE/EN, Bau- und Anschlussbuch und Teileliste liegen hier im Ordn
   Gedächtnis, Alltagsfunktionen (Wecker, Erinnerungen, Wetter, Musik) und Spiele. Alles rechnet auf dem Roboter, ohne Cloud.
 - **Das Dashboard im Browser:** Live-Ansicht (was Momo sieht, hört, denkt und sagt), Gespräche, Gedächtnis, Statistik,
   Controller, Einstellungen.
+
+  <img src="bilder/dashboard_anmeldung.jpg" alt="Anmeldeseite des Momo-Dashboards" width="70%">
 - **Einrichtung und Inbetriebnahme:** Skripte, die den Jetson einrichten, und ein Prüfskript je Modul (Servos, Lagesensor,
   Strommesser, Fußschalter, Leitung zum Rückenmark, Sensorik, Kopf).
 - **Firmware:** Gesicht für das ELECROW CrowPanel 5″ (fertige Binärdatei), Sensorik vorn (ESP32-S3), Mikrofon (ReSpeaker Lite).
