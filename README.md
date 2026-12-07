@@ -1,6 +1,6 @@
 # Momo-Dashboard
 
-**Deutsch** · [English](#english)
+**Deutsch** · [English](#english) — English version below
 
 Das Momo Dashboard ist die Bedienoberfläche von Momo, einem zweibeinigen Roboter auf Basis von
 [Open Duck Mini v2](https://github.com/apirrone/Open_Duck_Mini). Es läuft im Browser und zeigt live, was Momo sieht, hört,
@@ -8,8 +8,8 @@ denkt und sagt: Live-Ansicht, Gespräch, Gedächtnis, Statistik, Controller, Ein
 Gehirn-Software auf dem NVIDIA Jetson; dieses Paket enthält beides, dazu die Inbetriebnahme-Skripte für jedes Modul.
 
 <p align="center">
-  <img src="bilder/momo_foto_vorn.jpg" alt="Momo, fertig gebaut, mit Gesicht auf dem Display" width="36%">
-  <img src="bilder/momo_gesicht_display.jpg" alt="Momos Gesicht auf dem 5-Zoll-Display" width="56%">
+  <img src="bilder/momo_foto_vorn.jpg" alt="Momo, fertig gebaut, mit Gesicht auf dem Display / Momo fully built, face on the display" width="36%">
+  <img src="bilder/momo_gesicht_display.jpg" alt="Momos Gesicht auf dem 5-Zoll-Display / Momo's face on the 5-inch display" width="56%">
 </p>
 
 Aufbauanleitung DE/EN, Bau- und Anschlussbuch und Teileliste liegen hier im Ordner `anleitung/`. Digitaler Zwilling und Training: [Momo-Studio](https://github.com/Cap-capon/Momo-Studio). Die komplette Projektbeschreibung steht unten unter „Das Projekt Momo“.
@@ -22,7 +22,7 @@ Aufbauanleitung DE/EN, Bau- und Anschlussbuch und Teileliste liegen hier im Ordn
 - **Das Dashboard im Browser:** Live-Ansicht (was Momo sieht, hört, denkt und sagt), Gespräche, Gedächtnis, Statistik,
   Controller, Einstellungen.
 
-  <img src="bilder/dashboard_anmeldung.jpg" alt="Anmeldeseite des Momo-Dashboards" width="70%">
+  <img src="bilder/dashboard_anmeldung.jpg" alt="Anmeldeseite des Momo-Dashboards / Momo dashboard login page" width="70%">
 - **Einrichtung und Inbetriebnahme:** Skripte, die den Jetson einrichten, und ein Prüfskript je Modul (Servos, Lagesensor,
   Strommesser, Fußschalter, Leitung zum Rückenmark, Sensorik, Kopf).
 - **Firmware:** Gesicht für das ELECROW CrowPanel 5″ (fertige Binärdatei), Sensorik vorn (ESP32-S3), Mikrofon (ReSpeaker Lite).
@@ -207,17 +207,28 @@ software on the NVIDIA Jetson; this package contains both, plus the bring-up scr
 the user interface are German. Build guides (DE/EN) and parts list: folder `anleitung/`. Digital twin and training: [Momo-Studio](https://github.com/Cap-capon/Momo-Studio).
 Full project description below under “The Momo project”.
 
-**What you get:** the brain software running in our Momo (listening with whisper.cpp, thinking with a local language model
-via llama.cpp, its own voice, face and object recognition, voice recognition, wake word, memory, everyday functions, games; all
-on the robot, no cloud), the browser dashboard, Jetson setup and one bring-up script per module, firmware for the face, the
-front sensors and the microphone, and the build guides with parts list. Requirements: an assembled Momo or an Open Duck Mini v2
-with a head, a Jetson Orin NX 16 GB (Orin Nano 8 GB works, memory gets tight), and experience with Linux, SSH and Python.
+### What you get
 
-**Not included:** print files (Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables),
-hardware (every purchased part with shop link and price is in the parts list, `anleitung/Momo_Teileliste_DE-EN.pdf`), support or warranty. Momo is a hobby and
-research project; the software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
-Models (language model, voices, recognition) are downloaded by the setup scripts from their providers under their own
-licenses. Walking is a separate repo, [Momo-Spine](https://github.com/Cap-capon/Momo-Spine).
+- **The brain software running in our Momo**, for an NVIDIA Jetson: listening (whisper.cpp), thinking with a local language
+  model (llama.cpp), speaking with its own voice, vision (faces, objects), voice recognition, wake word “Momo”, memory,
+  everyday functions (alarm, reminders, weather, music) and games. Everything runs on the robot, no cloud.
+- **The browser dashboard:** live view (what Momo sees, hears, thinks and says), conversations, memory, statistics,
+  controller, settings.
+- **Setup and bring-up:** scripts that set up the Jetson, and one test script per module (servos, IMU, current sensor, foot
+  switches, link to the spine, sensors, head).
+- **Firmware:** face for the ELECROW CrowPanel 5″ (ready-made binary), front sensors (ESP32-S3), microphone (ReSpeaker Lite).
+- **Guides:** assembly guide in German and English, build and wiring book, parts list with links and prices.
+
+Requirements: an assembled Momo or an Open Duck Mini v2 with a head, a Jetson Orin NX 16 GB (Orin Nano 8 GB works, memory
+gets tight) and experience with Linux, SSH and Python. User interface, guides and code comments are German.
+
+### Not included
+
+- **Print files:** Bambu Studio projects and STL are in the Momo Community Edition on MakerWorld and Printables.
+- **Hardware:** every purchased part with shop link and price is in the parts list (`anleitung/Momo_Teileliste_DE-EN.pdf`).
+- **Support and warranty:** Momo is a hobby and research project. The software is provided as is (Apache 2.0, no warranty). Questions and bugs are welcome as issues.
+- **Models:** language model, voices and recognition models are downloaded by the setup scripts from their providers under their own licenses.
+- **Walking:** leg control is a separate repo, [Momo-Spine](https://github.com/Cap-capon/Momo-Spine).
 
 **Contents:** `momo_blick.py` and `*_seite.py` (dashboard server and pages), `web/` (styles, 3D head, fonts, icons),
 `gespraech.py` and friends (listening, thinking, speaking, vision, voice recognition, wake word, memory), bring-up scripts
