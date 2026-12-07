@@ -1,0 +1,6 @@
+Momo Dashboard – Koreva eG / elbe3D, Steffen Huntscha, 2026. Apache License 2.0.
+
+Momo is based on Open Duck Mini v2 by Antoine Pirrone (https://github.com/apirrone/Open_Duck_Mini), Apache License 2.0.
+Third-party files in web/: see web/LIZENZEN.txt (three.js MIT, GSAP standard license, Lucide ISC, fonts SIL OFL 1.1, qrcode-generator MIT).
+yamnet.onnx: see yamnet_LIZENZ.txt. embedding_model.onnx, melspectrogram.onnx: openWakeWord feature models (Apache 2.0).
+Speech, language and vision models are downloaded by the install scripts from their providers under their own licenses.

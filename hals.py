@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""hals.py – Hals und Kopf am Jetson: der Kopf folgt mit der Kamera dem Menschen.
+
+Hals und Kopf (STS3215, IDs 30–33) hängen an einem eigenen
+Bus-Adapter mit USB am Jetson, „kopf muss ja mit kamera personen folgen, macht also nur sinn wenn das am jetson passiert“.
+Das Rückenmark (1.2.0, hals_am_jetson) stellt nur die Beine.
+
+Winkel sind Gelenkgrad wie gelenke.py und gesten.py: 0 = Bauplan-Nullhaltung; nicken + = nach oben, gieren + = nach links
+(von Momo aus). Servo = 2048 + richtung · (Gelenk + Versatz) · 4096/360 (gelenke.servo_aus_gelenk).
+Ist Hals/Kopf in /opt/momo/momo_gelenke.json eingerichtet (Richtung, Nullstellung, Grenzen), gelten diese Werte. Sonst
+Bauplan mit Richtung +1 und Versatz 0, aber nur der halbe Bereich (SICHER), weil der Versatz bis ±15° falsch sein kann.
+Jede Stellung besteht die Kopplungsregeln wie rueckenmark.kopf_begrenzen / gesten.regelverstoesse.
+
+Verhalten: „es muss immer so aussehen, als würde er die person ansehen mit der er spricht“.
+  - Steht er: Der Kopf folgt dem Gesicht (sehen.py bleibt bei der Person, die er schon ansieht). Ohne Gesicht schaut er auf
+    einen Menschen oder ein Tier in Kopfhöhe (Gegenstands-Erkennung): „große Personen oder Tiere Kopf nach oben“. Liegt das Ziel
+    nicht in der Bildmitte, dreht der Kopf in kleinen Schritten dorthin (Totzone, höchstens TEMPO_GRAD_S). Ohne Ziel bleibt er
+    VERLOREN_S stehen und fährt dann langsam in die Grundhaltung.
+  - Läuft er: „er muss dort hinschauen, wo er hinläuft“ → Kopf gerade, beim Drehen etwas in die Drehrichtung (LAUF_BLICK).
+    Den Laufzustand meldet `laeuft` (heute immer None: der Jetson schickt dem Rückenmark noch keine Laufbefehle).
+  - Steht die Person seitlich hinter der Kopfgrenze oder hinter ihm: „muss er sich mit den Füßen drehen“. Der Kopf bleibt
+    an der Grenze und `drehen_noetig()` sagt, wie weit der Körper sich drehen müsste. Drehen auf der Stelle braucht das
+    Rückenmark mit Laufen; solange Laufen aus ist, dreht nur der Kopf. Wer ganz hinter ihm steht, ist nicht im Bild: die
+    Richtung aus dem Ton gibt es noch nicht (richtung.py liefert am ReSpeaker Lite keine).
+  - Nach oben geht es höchstens so weit, wie gesten.regelverstoesse erlaubt: Hals + Kopf nicken zusammen bis +20°.
+  - Umschauen („er muss halt immer sehen wo er ist, da er noch keine anderen Sensoren hat und das auch
+    menschlicher wirkt“): Ist UMSCHAUEN_NACH lang niemand zu sehen, schaut er sich ab und zu um – ein Blick zur Seite, mal
+    etwas nach unten (Boden), mal etwas nach oben, hält kurz, dann der nächste oder zurück. Taucht ein Gesicht auf, folgt er
+    sofort. Beim Laufen schaut er geradeaus und etwas nach unten (LAUF_NICK), damit er sieht, wohin er tritt. Im Schlaf
+    (folgen_an() falsch) steht der Kopf gerade und still.
+
+Aufruf auf dem Jetson (Momo vorher anhalten: sudo systemctl stop momo):
+  python3 hals.py                 Adapter suchen, Stellung lesen
+  python3 hals.py --mitte         langsam in die Grundhaltung (0/0/0/0)
+  python3 hals.py --wackeln       jedes Gelenk ±5° (Richtung am echten Teil ansehen)
+  python3 hals.py --richtung      jedes Gelenk 12° kippen, du sagst wohin → Drehrichtung je Servo (HALS_DATEI)
+  python3 hals.py --gerade        Kopf mit h/t (höher/tiefer) gerade stellen → Mitte für Kopf nicken (HALS_DATEI)
+: Richtung und Mitte der Kopf-Servos sind ohne Einrichtung unbekannt. Bis die Seite „Gelenke einrichten“
+Hals und Kopf am Jetson einrichtet, gelten Richtung und Mitte aus HALS_DATEI (von --richtung / --gerade geschrieben).
+"""
+import argparse, math, os, random, sys, threading, time
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+if HIER not in sys.path: sys.path.insert(0, HIER)
+import gelenke as G                                    # noqa: E402
+
+IDS = {n: G.BAUPLAN[n][0] for n in G.HALS}             # neck_pitch 30, head_pitch 31, head_yaw 32, head_roll 33
+GELENKE_DATEI = os.environ.get("MOMO_GELENKE", "/opt/momo/momo_gelenke.json")
+HALS_DATEI = os.environ.get("MOMO_HALS", "/opt/momo/hals_richtung.json")   # Richtung und Mitte ohne Gelenk-Datei (--richtung, --gerade)
+POSITIV = {"neck_pitch": "oben", "head_pitch": "oben", "head_yaw": "links", "head_roll": "links"}   # + je Gelenk (gesten.py), von Momo aus
+AKTIV_PORT = None                  # Port, den die laufende Hals-Steuerung benutzt (vital.py lässt ihn in Ruhe)
+SICHER = 0.5                       # ohne eingerichtete Gelenke nur dieser Anteil des Bauplan-Bereichs (um 0)
+TAKT_HZ = 30.0
+# Langsamer und mit sanftem Anfahren und Bremsen (
+# kaputt“). Vorher 60 °/s ohne Rampe: jeder neue Schritt sprang sofort auf volles Tempo.
+TEMPO_GRAD_S = 30.0                # MESSEN: schnellste Kopfbewegung beim Folgen (vorher 60)
+MITTE_GRAD_S = 15.0                # Tempo beim Fahren in die Grundhaltung (vorher 20)
+BESCHL_GRAD_S2 = 120.0             # MESSEN: Anfahren/Bremsen; volles Tempo nach 0,25 s
+# Nicken und Kopfschütteln nur als Antwort:
+# Gelenk, Ausschlag (°), Dauer je Mal (s), wie oft. Spitzentempo π·A/T bzw. 2π·A/T bleibt unter TEMPO_GRAD_S. MESSEN
+GESTEN = {"nicken": ("head_pitch", -6.0, 1.0, 2), "schuetteln": ("head_yaw", 6.0, 1.4, 2)}
+KP = 16                            # MESSEN: Kraft der Kopf-Servos (Runtime: kp_kopf 8 im Laufen, Servo ab Werk 32)
+# Kamera Svpro 105° diagonal (Abnahme 04.11.); waagrecht/senkrecht bei 4:3 gerechnet: 2·atan(tan(52,5°)·0,8) bzw. ·0,6. MESSEN
+SICHT_X_GRAD, SICHT_Y_GRAD = 92.0, 75.0
+VERSTAERKUNG = 0.6                 # Anteil des Bildfehlers je Schritt (unter 1: kein Überschwingen, auch wenn der Sichtwinkel kleiner ist). MESSEN
+TOTZONE = 0.08                     # Gesicht so weit (Bildanteil) aus der Mitte: nicht nachdrehen
+# Erst hinfahren, dann wieder hinsehen. Das Bild kommt mit Verzug an
+# (Kamera, Übertragung, Gesichtssuche). Vorher rechnete jedes neue Bild (bis 15 je Sekunde) noch einmal 35 % des alten Fehlers dazu,
+# obwohl der Kopf schon unterwegs war: nachgestellt schwang er bei 0,3 s Verzug 12° über, bei 0,5 s pendelte er dauernd ±18°.
+# Jetzt: nach jedem Schritt Bilder auslassen, bis der Kopf angekommen ist und ein Bild von danach da sein kann.
+# Mit dem Alter des Bildes (sehen.py merkt sich, wann es von der Kamera kam) zählt ein Bild erst, wenn es nach der Ankunft
+# aufgenommen ist; ohne Alter wird VERZUG_S angenommen.
+VERZUG_S = 0.35                    # MESSEN: Zeit von der Aufnahme bis zur Gesichtsposition in sehen.SICHT (wenn das Alter fehlt)
+KAMERA_VERZUG_S = 0.1              # MESSEN: Belichtung bis das Bild beim Jetson ankommt (vor dem Zeitstempel von kamera_live)
+VERLOREN_S = 4.0                   # so lange ohne Gesicht stehen bleiben, dann in die Grundhaltung
+SPIEGELN = False                   # wie sehen.SPIEGELN: Bild links = Momos linke Seite. MESSEN am echten Kopf
+BEWEGT_GRAD_S = 15.0               # schneller als das gilt „Kopf bewegt sich“ (sehen.py wertet dann keine Bewegung im Bild aus)
+NUR_GIER_NICK = True               # Folgen dreht nur Kopf drehen und Kopf nicken; Hals und Rollen bleiben, wo sie sind
+ZIEL_OHNE_GESICHT_S = 3.0          # so alt darf ein Mensch/Tier aus der Gegenstands-Erkennung sein (sucht seltener als Gesichter)
+LAUF_BLICK = 15.0                  # Grad Kopf drehen je rad/s Drehen beim Laufen (schaut in die Kurve). MESSEN
+LAUF_BLICK_MAX = 15.0
+GRENZE_NAH = 1.0                   # Grad: so nah an der Grenze gilt der Kopf als „ganz gedreht“
+LAUF_NICK = -10.0                  # Grad: beim Laufen etwas nach unten (Boden vor den Füßen). MESSEN
+UMSCHAUEN_NACH = 8.0               # s ohne Mensch/Tier, dann umschauen
+UMSCHAUEN_PAUSE = (4.0, 10.0)      # s zwischen zwei Blicken (zufällig)
+UMSCHAUEN_HALTEN = (1.2, 2.5)      # s, die er auf eine Stelle schaut
+UMSCHAUEN_GIER = (10.0, 30.0)      # Grad zur Seite (beide Seiten)
+UMSCHAUEN_NICK = (-15.0, 8.0)      # Grad nach unten/oben
+UMSCHAUEN_GRAD_S = 15.0            # ruhiges Tempo beim Umschauen (vorher 25)
+RICHTUNG_LERNEN = True
+LERN_GRAD = 4.0                    # Kopfbewegung je Fenster (Summe zwischen ausgewerteten Bildern)
+LERN_ANTEIL = 0.5
+LERN_FENSTER = 1                   # ein falsches Fenster reicht: ein Irrtum zeigt sich sofort wieder und wird zurückgedreht
+LERN_RUHE_GRAD_S = 3.0             # so langsam darf das Gesicht vor der Bewegung (Kopf still) wandern, sonst geht der Mensch gerade
+
+KOPF_GRENZEN = {n: (G.BAUPLAN[n][3], G.BAUPLAN[n][4]) for n in G.HALS}
+KOPF_SUMME = (-30, 20)                     # Hals + Kopf nicken zusammen (wie rueckenmark.py)
+KOPF_SUMME_ROLL = (-20, 15)                # unter −20° Summe höchstens ±15° rollen
+
+
+def kopf_begrenzen(nick, gier, roll, hals=0.0, grenzen=None):
+    """Wie rueckenmark.kopf_begrenzen, dazu engere Grenzen je Gelenk (Grad). → (hals, nick, gier, roll)."""
+    g = dict(KOPF_GRENZEN)
+    for n, (lo, hi) in (grenzen or {}).items(): g[n] = (max(g[n][0], lo), min(g[n][1], hi))
+    c = lambda v, b: max(b[0], min(b[1], v))
+    hals, nick, gier, roll = (float(v) if isinstance(v, (int, float)) and math.isfinite(v) else 0.0 for v in (hals, nick, gier, roll))
+    hals, nick = c(hals, g["neck_pitch"]), c(nick, g["head_pitch"])
+    gier, roll = c(gier, g["head_yaw"]), c(roll, g["head_roll"])
+    s = hals + nick
+    if s > KOPF_SUMME[1]: nick -= s - KOPF_SUMME[1]
+    elif s < KOPF_SUMME[0]: nick += KOPF_SUMME[0] - s
+    nick = c(nick, g["head_pitch"])
+    if hals + nick < KOPF_SUMME_ROLL[0]: roll = c(roll, (-KOPF_SUMME_ROLL[1], KOPF_SUMME_ROLL[1]))
+    if hals > 35 and abs(roll) > 15: roll = math.copysign(15, roll)
+    return hals, nick, gier, roll
+
+
+def folge_ziel(ziel, gesicht):
+    """Ein Schritt zum Gesicht. ziel: (hals, nick, gier, roll) in Grad, gesicht: (x, y[, t]) im Bild 0…1. → neues Ziel."""
+    hals, nick, gier, roll = ziel
+    x, y = gesicht[0], gesicht[1]
+    fx, fy = 0.5 - x, 0.5 - y                           # Gesicht links/oben im Bild → positiv
+    if SPIEGELN: fx = -fx
+    if abs(fx) > TOTZONE: gier += VERSTAERKUNG * fx * SICHT_X_GRAD
+    if abs(fy) > TOTZONE: nick += VERSTAERKUNG * fy * SICHT_Y_GRAD
+    return hals, nick, gier, roll
+
+
+def port_finden(ausser=None, runden=3, pause=1.0):
+    """Bus-Adapter mit Hals und Kopf: auf jedem Adapter 1a86:55d3 nachfragen (ping, bewegt nichts), wo 30–33 antworten.
+    Antennen-Suche, und das war der Hals-Adapter → „kein Bus-Adapter mit den IDs 30–33“). Fehler je Adapter werden übersprungen,
+    die Suche läuft mehrere Runden (beim Start fragen auch die Antennen ihre Adapter ab)."""
+    from serial.tools import list_ports
+    from feetech import Bus
+    for runde in range(runden):
+        for dev in sorted(p.device for p in list_ports.comports() if (p.vid, p.pid) == (0x1A86, 0x55D3)):
+            if dev == ausser: continue
+            try: b = Bus(dev)
+            except (SystemExit, Exception): continue
+            try:
+                if any(b.ping(i) for i in IDS.values() for _ in range(2)): return dev
+            except Exception:
+                continue
+            finally:
+                try: b.s.close()
+                except Exception: pass
+        if runde < runden - 1: time.sleep(pause)
+    return None
+
+
+class Hals:
+    def __init__(self, port=None, bus=None, gelenke_datei=GELENKE_DATEI, uhr=time.monotonic, hals_datei=HALS_DATEI):
+        global AKTIV_PORT
+        from feetech import Bus
+        self.bus = bus or Bus(port)
+        AKTIV_PORT = port
+        self.uhr = uhr
+        self.bl = threading.Lock()                     # Bus: Pakete verschiedener Fäden nicht ineinander schreiben
+        self.daten = G.lesen(gelenke_datei)
+        fehler = G.pruefen(self.daten, list(G.HALS))
+        self.eingerichtet = not fehler
+        self.hals_datei = None
+        self.richtung_bekannt = set()                  # Gelenke mit gemessener Richtung (--richtung): dort lernt er nichts selbst
+        if self.eingerichtet:
+            self.grenzen = G.grenzen_grad(self.daten, list(G.HALS))
+        else:
+            self.daten, self.hals_datei = hals_daten_lesen(hals_datei), hals_datei
+            self.richtung_bekannt = hals_richtung_gemessen(hals_datei)
+            self.grenzen = {n: (lo * SICHER, hi * SICHER) for n, (lo, hi) in G.grenzen_grad(None, list(G.HALS)).items()}
+            print(f"  Hals: Gelenke nicht eingerichtet ({fehler[0]}) → nur {int(SICHER * 100)} % des Bereichs"
+                  + (f"; Richtung/Mitte aus {hals_datei}" if self.daten else "; Richtung unbekannt (python3 hals.py --richtung)"), flush=True)
+        with self.bl: self.da = [n for n in G.HALS if self.bus.ping(IDS[n])]
+        if len(self.da) < 4: print(f"  Hals: antwortet nicht: {', '.join(n for n in G.HALS if n not in self.da)}", flush=True)
+        self.ist = self._lesen() or {n: 0.0 for n in G.HALS}       # zuletzt gestellt (Grad)
+        self.ziel = tuple(self.ist[n] for n in G.HALS)
+        self.gesicht_t = None                          # Uhr (uhr) des letzten Gesichts
+        self.gesicht_bild = None                       # Zeitstempel des zuletzt ausgewerteten Bildes (nur neue Bilder zählen)
+        self.an = False
+        self.bewegt_t = -1e9
+        self.lauf = None
+        self.stopp = threading.Event()
+        self.start_t = uhr()
+        self.laeuft = lambda: None                    # beim Laufen: Drehrate wz (rad/s), sonst None (gespraech setzt das, sobald es Laufbefehle gibt)
+        self.drehen = 0.0                              # so weit (Grad, + = links) müsste sich der Körper drehen, damit er die Person ansieht
+        self.drehen_gemeldet = False
+        self.zufall = random.Random()
+        self.blick = None                              # Umschauen: (Ziel, bis wann halten) oder None
+        self.naechster_blick = None                    # Uhrzeit (uhr) des nächsten Blicks
+        self.lern_alt = None                           # (fx, fy, gier, nick, Uhr) beim zuletzt ausgewerteten Bild
+        self.lern = {"head_yaw": [0.0, 0.0, 0], "head_pitch": [0.0, 0.0, 0]}   # Bildweg, Kopfweg/Sicht, Fenster mit falscher Richtung
+        self.lern_ruhig = {"head_yaw": None, "head_pitch": None}             # stand der Mensch still, als der Kopf zuletzt stand? None = nicht gesehen
+        self.umgedreht = []                            # Gelenke, deren Richtung er selbst umgedreht hat
+        self.ankunft = -1e9                            # Uhr (uhr): dann ist der Kopf am letzten Ziel; Bilder von vorher zählen nicht
+        self.v = {n: 0.0 for n in G.HALS}              # Tempo je Gelenk (°/s), für Anfahren und Bremsen
+        self.geste_l = None                            # laufende Geste: (Name, Beginn (uhr), Ziel davor)
+
+    def _lesen(self):
+        """Ist-Stellung in Gelenkgrad. → dict oder None, wenn ein Gelenk nicht antwortet."""
+        from feetech import R_IST
+        aus = {}
+        with self.bl:
+            for n in self.da:
+                s = self.bus.lesen_u16(IDS[n], R_IST)
+                if s is None: return None
+                aus[n] = G.gelenk_aus_servo(n, G.servo_grad(s), self.daten)
+        return aus if len(aus) == 4 else None
+
+    def einschalten(self):
+        """Ist-Stellung halten, dann Drehmoment an (kein Sprung)."""
+        from feetech import R_DREHMOMENT
+        ist = self._lesen()
+        if ist: self.ist = ist; self.ziel = tuple(ist[n] for n in G.HALS)
+        self._schreiben(self.ist)
+        with self.bl:
+            for n in self.da:
+                self.bus.schreiben(IDS[n], 0x15, [KP])     # Register 21: P-Anteil (STS3215, Feetech-Speicherplan)
+                self.bus.schreiben(IDS[n], R_DREHMOMENT, [1])
+        self.an = True
+
+    def _schreiben(self, stellung):
+        from feetech import R_SOLL
+        with self.bl:
+            for n in self.da:
+                s = G.servo_aus_gelenk(n, stellung[n], self.daten)
+                self.bus.schreiben_u16(IDS[n], R_SOLL, max(0, min(4095, s)))
+
+    def ziel_setzen(self, hals, nick, gier, roll):
+        self.ziel = kopf_begrenzen(nick, gier, roll, hals, self.grenzen)
+
+    def schritt(self, dt, tempo=TEMPO_GRAD_S):
+        """Ein Takt zum Ziel: höchstens tempo, Tempo ändert sich höchstens um BESCHL_GRAD_S2·dt, rechtzeitig bremsen. → Stellung (Grad)."""
+        roh, schnell = {}, 0.0
+        for n, z in zip(G.HALS, self.ziel):
+            rest = z - self.ist[n]
+            k = BESCHL_GRAD_S2 * dt                     # so schnell, dass er mit dieser Bremskraft im Takt genau am Ziel steht
+            v_brems = k * (math.sqrt(0.25 + 2 * abs(rest) / (k * dt)) - 0.5) if dt > 0 else 0.0
+            v_soll = math.copysign(min(tempo, v_brems), rest) if abs(rest) > 1e-9 else 0.0
+            v_alt = self.v[n]
+            v = max(v_alt - BESCHL_GRAD_S2 * dt, min(v_alt + BESCHL_GRAD_S2 * dt, v_soll))
+            d = v * dt
+            if rest * d > 0 and abs(d) >= abs(rest): d, v = rest, 0.0      # angekommen
+            self.v[n] = v
+            roh[n] = self.ist[n] + d
+            schnell = max(schnell, abs(d) / dt if dt > 0 else 0.0)
+        neu = {}
+        for n in G.HALS:                               # Bremsweg bei Richtungswechsel: nicht aus den Grenzen hinaus (wer draußen steht, fährt rein)
+            lo, hi = max(KOPF_GRENZEN[n][0], self.grenzen.get(n, KOPF_GRENZEN[n])[0]), min(KOPF_GRENZEN[n][1], self.grenzen.get(n, KOPF_GRENZEN[n])[1])
+            neu[n] = roh[n]
+            if lo <= self.ist[n] <= hi and not lo <= roh[n] <= hi: neu[n] = max(lo, min(hi, roh[n])); self.v[n] = 0.0
+        if schnell > BEWEGT_GRAD_S: self.bewegt_t = self.uhr()
+        if self.an and neu != self.ist: self._schreiben(neu)
+        self.ist = neu
+        return neu
+
+    def folgen(self, gesicht, jetzt, umschauen=True):
+        """gesicht: (x, y, Bildzeit) im Bild 0…1 oder None. Setzt das Ziel nur bei einem neuen Bild (sonst dreht er mehrmals auf
+        denselben Fehler und schwingt über); ohne Gesicht nach VERLOREN_S zur Grundhaltung, nach UMSCHAUEN_NACH schaut er sich
+        um (umschauen=False: Kopf bleibt gerade, z. B. im Schlaf). → Tempo."""
+        wz = self.laeuft()
+        if wz is not None:                             # beim Laufen: dorthin schauen, wohin er läuft, etwas zum Boden
+            self.drehen, self.blick, self.lern_alt = 0.0, None, None
+            self.ziel_setzen(0.0, LAUF_NICK, max(-LAUF_BLICK_MAX, min(LAUF_BLICK_MAX, LAUF_BLICK * float(wz))), 0.0)
+            return MITTE_GRAD_S
+        if self.geste_l is not None:                   # Nicken/Kopfschütteln: Folgen pausiert, danach zurück zum Ziel davor
+            art, t0, basis = self.geste_l
+            n_, a_, T, k_ = GESTEN[art]; tt = jetzt - t0
+            self.ankunft = jetzt + 0.5                 # Bilder aus der Geste zählen nicht
+            if tt < T * k_:
+                z = list(basis); i = G.HALS.index(n_)
+                z[i] += a_ * (1 - math.cos(2 * math.pi * tt / T)) / 2 if art == "nicken" else a_ * math.sin(2 * math.pi * tt / T)
+                self.ziel_setzen(*z)
+                return TEMPO_GRAD_S
+            self.geste_l = None; self.ziel_setzen(*basis)
+        if gesicht is not None:
+            self.blick, self.naechster_blick = None, None
+            self.gesicht_t = jetzt
+            bild = gesicht[2] if len(gesicht) > 2 else None
+            alter = gesicht[3] if len(gesicht) > 3 and gesicht[3] is not None else None
+            aufnahme = jetzt - (alter + KAMERA_VERZUG_S if alter is not None else VERZUG_S)     # wann das Bild belichtet wurde (ungefähr)
+            if (bild is None or bild != self.gesicht_bild) and aufnahme >= self.ankunft:
+                self.gesicht_bild = bild
+                self._richtung_lernen(gesicht, jetzt)
+                h, n, g, r = folge_ziel(tuple(self.ist[k] for k in G.HALS), gesicht)
+                if NUR_GIER_NICK: h, r = self.ziel[0], self.ziel[3]
+                self.ziel_setzen(h, n, g, r)
+                self._drehen_pruefen(g)
+                weg = max(abs(z - self.ist[k]) for k, z in zip(G.HALS, self.ziel))
+                if weg > 0.2: self.ankunft = jetzt + weg / TEMPO_GRAD_S
+            return TEMPO_GRAD_S
+        self.drehen, self.lern_alt = 0.0, None
+        self.lern_ruhig = dict.fromkeys(self.lern_ruhig)          # neues Gesicht: ob es still steht, ist noch unbekannt
+        if self.gesicht_t is not None and jetzt - self.gesicht_t <= VERLOREN_S:
+            return TEMPO_GRAD_S                        # eben noch jemand da: kurz stehen bleiben
+        if not umschauen:
+            self.blick, self.naechster_blick = None, None
+            self.ziel_setzen(0.0, 0.0, 0.0, 0.0)
+            return MITTE_GRAD_S
+        return self._umschauen(jetzt)
+
+    def _umschauen(self, jetzt):
+        """Niemand zu sehen: zur Grundhaltung, nach UMSCHAUEN_NACH ab und zu ein Blick in den Raum. → Tempo."""
+        seit = jetzt - (self.gesicht_t if self.gesicht_t is not None else self.start_t)
+        if self.blick is not None:
+            if jetzt < self.blick[1]: self.ziel_setzen(*self.blick[0]); return UMSCHAUEN_GRAD_S
+            self.blick = None
+            self.naechster_blick = jetzt + self.zufall.uniform(*UMSCHAUEN_PAUSE)
+            if self.zufall.random() < 0.5: self.ziel_setzen(0.0, 0.0, 0.0, 0.0); return UMSCHAUEN_GRAD_S   # zurück zur Mitte
+            self.naechster_blick = jetzt                                                                     # oder gleich weiter
+        if seit < UMSCHAUEN_NACH:
+            self.ziel_setzen(0.0, 0.0, 0.0, 0.0); return MITTE_GRAD_S
+        if self.naechster_blick is None: self.naechster_blick = jetzt
+        if jetzt >= self.naechster_blick:
+            gier = self.zufall.uniform(*UMSCHAUEN_GIER) * self.zufall.choice((-1, 1))
+            nick = self.zufall.uniform(*UMSCHAUEN_NICK)
+            self.blick = ((0.0, nick, gier, 0.0), jetzt + self.zufall.uniform(*UMSCHAUEN_HALTEN) + abs(gier) / UMSCHAUEN_GRAD_S)
+            self.ziel_setzen(*self.blick[0])
+        return UMSCHAUEN_GRAD_S
+
+    def geste(self, art):
+        """„nicken“ (Ja) oder „schuetteln“ (Nein), je zweimal klein und ruhig. Beim Laufen nicht. → True, wenn sie startet."""
+        if art not in GESTEN or not self.da or not self.an or self.geste_l is not None or self.laeuft() is not None: return False
+        self.geste_l = (art, self.uhr(), tuple(self.ziel))
+        return True
+
+    def _richtung_lernen(self, gesicht, jetzt):
+        """Bei jedem neuen Bild: passt die Bewegung des Gesichts im Bild zur Kopfbewegung seit dem letzten Bild?"""
+        if not RICHTUNG_LERNEN or self.eingerichtet: return
+        bekannt = self.richtung_bekannt
+        fx, fy = 0.5 - gesicht[0], 0.5 - gesicht[1]
+        if SPIEGELN: fx = -fx
+        neu = (fx, fy, self.ist["head_yaw"], self.ist["head_pitch"], jetzt)
+        alt, self.lern_alt = self.lern_alt, neu
+        if alt is None: return
+        for i, n, sicht in ((0, "head_yaw", SICHT_X_GRAD), (1, "head_pitch", SICHT_Y_GRAD)):
+            if n in bekannt: continue                  # mit --richtung gemessen: gilt
+            dkopf = neu[2 + i] - alt[2 + i]
+            a = self.lern[n]
+            if abs(dkopf) < 0.5:                       # Kopf stand: was sich im Bild bewegt, war der Mensch
+                self.lern_ruhig[n] = abs(neu[i] - alt[i]) * sicht < LERN_RUHE_GRAD_S * max(neu[4] - alt[4], 1e-3)
+                continue
+            if self.lern_ruhig[n] is False: a[0] = a[1] = 0.0; continue   # der Mensch ging gerade: keine Aussage über die Richtung
+            a[0] += neu[i] - alt[i]; a[1] += dkopf / sicht
+            if abs(a[1]) * sicht < LERN_GRAD: continue
+            falsch = a[0] * a[1] > 0 and abs(a[0]) >= LERN_ANTEIL * abs(a[1])    # richtig wäre: Bildweg ≈ −Kopfweg/Sicht
+            a[0] = a[1] = 0.0; a[2] = a[2] + 1 if falsch else 0
+            if a[2] >= LERN_FENSTER: a[2] = 0; self._umdrehen(n)
+
+    def _umdrehen(self, n):
+        """Richtung eines Gelenks umkehren; der Servo bleibt stehen, nur das Vorzeichen in Gelenkgrad dreht sich. Mitte bleibt."""
+        if self.daten is None: self.daten = {"gelenke": {}}
+        e = self.daten.setdefault("gelenke", {}).setdefault(n, {})
+        e["richtung"] = -(e.get("richtung") or 1)
+        e["versatz_grad"] = -float(e.get("versatz_grad") or 0.0)
+        self.ist[n], self.v[n] = -self.ist[n], -self.v[n]
+        self.ziel_setzen(*(self.ist[k] for k in G.HALS))
+        self.lern_alt = None
+        self.umgedreht.append(n)                       # selbst gemerkt ist nicht gemessen: ein Irrtum darf sich wieder umdrehen
+        gemerkt = ""
+        if self.hals_datei:
+            try: hals_daten_schreiben(self.hals_datei, richtung={n: e["richtung"]}, versatz={n: e["versatz_grad"]}, selbst=True); gemerkt = f", gemerkt in {self.hals_datei}"
+            except Exception as ex: gemerkt = f", nicht gemerkt ({type(ex).__name__})"
+        print(f"  Hals: {G.BAUPLAN[n][2]} ({n}) lief vom Gesicht weg – Richtung umgedreht{gemerkt}. Prüfen mit python3 hals.py --richtung", flush=True)
+
+    def _drehen_pruefen(self, gier_wunsch):
+        """Wollte der Kopf weiter drehen, als die Grenze erlaubt, und steht er schon an der Grenze: Rest = Körper drehen."""
+        lo, hi = self.grenzen["head_yaw"]
+        ist = self.ist["head_yaw"]
+        rest = gier_wunsch - hi if gier_wunsch > hi and ist >= hi - GRENZE_NAH else gier_wunsch - lo if gier_wunsch < lo and ist <= lo + GRENZE_NAH else 0.0
+        self.drehen = rest
+        if rest and not self.drehen_gemeldet:
+            self.drehen_gemeldet = True
+            print(f"  Hals: Person steht seitlich hinter der Kopfgrenze ({'links' if rest > 0 else 'rechts'}), der Körper müsste sich drehen "
+                  "(Drehen auf der Stelle kommt mit dem Laufen)", flush=True)
+        elif not rest: self.drehen_gemeldet = False
+
+    def drehen_noetig(self):
+        """Grad (+ = links), um die sich der Körper drehen müsste; 0 = Kopf reicht."""
+        return self.drehen
+
+    def bewegt(self):
+        """Hat sich der Kopf eben schnell bewegt? (sehen.py: Bild ändert sich dann durch Momo selbst)."""
+        return self.uhr() - self.bewegt_t < 0.4
+
+    def stellung(self):
+        """Gelenkwinkel in rad (für die Kopf-Meldung ans Rückenmark)."""
+        return {n: math.radians(self.ist[n]) for n in G.HALS}
+
+    def starten(self, gesicht_quelle, folgen_an=lambda: True):
+        """Faden: TAKT_HZ-mal je Sekunde Gesicht holen, Ziel setzen, einen Schritt fahren."""
+        if not self.da: return
+        if not self.an: self.einschalten()
+        def lauf():
+            t_alt = self.uhr()
+            while not self.stopp.is_set():
+                jetzt = self.uhr(); dt = max(1e-3, min(0.2, jetzt - t_alt)); t_alt = jetzt
+                try:
+                    an_ = folgen_an()
+                    tempo = self.folgen(gesicht_quelle() if an_ else None, jetzt, umschauen=an_)
+                    self.schritt(dt, tempo)
+                except Exception as e:
+                    print("  Hals:", repr(e)[:100], flush=True); time.sleep(1.0)
+                time.sleep(max(0.0, 1.0 / TAKT_HZ - (self.uhr() - jetzt)))
+        self.lauf = threading.Thread(target=lauf, daemon=True); self.lauf.start()
+
+    def aus(self, warten=3.0):
+        """Folgen beenden und langsam in die Grundhaltung. Drehmoment bleibt an: ohne hält der Hals den Kopf nicht."""
+        self.stopp.set()
+        if self.lauf: self.lauf.join(timeout=1.0)
+        self.ziel_setzen(0.0, 0.0, 0.0, 0.0)
+        ende = self.uhr() + warten
+        while self.uhr() < ende and any(abs(self.ist[n]) > 0.5 for n in G.HALS):
+            self.schritt(1.0 / TAKT_HZ, MITTE_GRAD_S); time.sleep(1.0 / TAKT_HZ)
+
+
+def hals_daten_lesen(pfad):
+    """Richtung und Mitte aus HALS_DATEI als Gelenk-Daten (Form wie gelenke.py) für servo_aus_gelenk. → dict oder None."""
+    try:
+        import json
+        with open(pfad, encoding="utf-8") as f: d = json.load(f)
+    except Exception:
+        return None
+    g = {}
+    for n in G.HALS:
+        r = (d.get("richtung") or {}).get(n)
+        v = (d.get("versatz_grad") or {}).get(n, 0.0)
+        g[n] = {"richtung": r if r in (1, -1) else 1, "versatz_grad": float(v) if G._zahl(v) and abs(v) <= G.VERSATZ_MAX_GRAD else 0.0}
+    return {"gelenke": g}
+
+
+def hals_richtung_gemessen(pfad):
+    """Gelenke, deren Richtung mit --richtung gemessen in HALS_DATEI steht (nicht die selbst gemerkten). → set"""
+    try:
+        import json
+        with open(pfad, encoding="utf-8") as f: d = json.load(f)
+        return {n for n, r in (d.get("richtung") or {}).items() if n in G.HALS and r in (1, -1) and n not in (d.get("selbst") or [])}
+    except Exception:
+        return set()
+
+
+def hals_daten_schreiben(pfad, richtung=None, versatz=None, selbst=False):
+    """Richtung/Mitte in HALS_DATEI ergänzen (vorhandene Werte bleiben, wenn nicht neu angegeben). selbst: die Richtung hat Momo selbst
+    gemerkt (Liste "selbst"); ohne selbst gilt sie als gemessen und die Gelenke fallen aus der Liste."""
+    import json
+    try:
+        with open(pfad, encoding="utf-8") as f: d = json.load(f)
+    except Exception:
+        d = {}
+    d.setdefault("richtung", {}).update(richtung or {})
+    d.setdefault("versatz_grad", {}).update(versatz or {})
+    sl = set(d.get("selbst") or [])
+    sl = sl | set(richtung or {}) if selbst else sl - set(richtung or {})
+    if sl: d["selbst"] = sorted(sl)
+    else: d.pop("selbst", None)
+    d["stand"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    tmp = pfad + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, pfad)
+    return d
+
+
+def richtung_fragen(h, eingabe=input, warten=time.sleep):
+    """Jedes Gelenk 12° in Servo-Zählrichtung kippen, fragen, wohin es ging. → {Gelenk: +1/−1}."""
+    from feetech import R_SOLL
+    erg = {}
+    for n in h.da:
+        sid = IDS[n]
+        s0 = G.servo_aus_gelenk(n, h.ist[n], h.daten)
+        for s in (s0 + int(12 * G.SCHRITTE_JE_GRAD), s0):
+            with h.bl: h.bus.schreiben_u16(sid, R_SOLL, max(0, min(4095, s)))
+            warten(1.0)
+            if s != s0:
+                w = eingabe(f"{G.BAUPLAN[n][2]} ({n}): wohin ging es, von Momo aus? "
+                            + ("[o]ben / [u]nten" if POSITIV[n] == "oben" else "[l]inks / [r]echts") + " ").strip().lower()
+                if w[:1] in ("o", "l"): erg[n] = 1
+                elif w[:1] in ("u", "r"): erg[n] = -1
+    return erg
+
+
+def gerade_stellen(h, eingabe=input):
+    """Kopf nicken mit h/t in 1°-Schritten gerade stellen, Enter = fertig. → Versatz (Grad) für head_pitch."""
+    from feetech import R_SOLL
+    n = "head_pitch"; sid = IDS[n]
+    r = ((h.daten or {}).get("gelenke", {}).get(n) or {}).get("richtung", 1)
+    v = ((h.daten or {}).get("gelenke", {}).get(n) or {}).get("versatz_grad", 0.0)
+    while True:
+        s = int(round(2048 + r * v * G.SCHRITTE_JE_GRAD))
+        with h.bl: h.bus.schreiben_u16(sid, R_SOLL, max(0, min(4095, s)))
+        w = eingabe(f"Kopf nicken: Mitte {v:+.0f}°. [h]öher, [t]iefer, Enter = so ist er gerade: ").strip().lower()
+        if not w: return v
+        v += w.count("h") - w.count("t")
+        v = max(-G.VERSATZ_MAX_GRAD, min(G.VERSATZ_MAX_GRAD, v))
+
+
+def gesicht_aus_sicht(sicht, jetzt=None, max_alter=0.5):
+    """Wohin schauen, aus sehen.SICHT (Zeiten time.time()): das Gesicht, wenn frisch; sonst ein Mensch oder Tier in Kopfhöhe aus
+    der Gegenstands-Erkennung (bis ZIEL_OHNE_GESICHT_S alt). → (x, y, Bildzeit, Alter des Bildes in s oder None) oder None."""
+    if not isinstance(sicht, dict): return None
+    jetzt = time.time() if jetzt is None else jetzt
+    # Etwas Gezeigtes ansehen: solange
+    # „blick_ding“ gilt, dorthin. Die Bildzeit bleibt gleich, also fährt der Kopf einmal hin und bleibt dort (folgen() nimmt jedes Bild nur einmal).
+    d = sicht.get("blick_ding")
+    if d and d.get("x") is not None and jetzt < d.get("bis", 0): return d["x"], d["y"], d.get("t"), None
+    g = sicht.get("gesicht")
+    if g and jetzt - g.get("t", -1e9) <= max_alter: return g["x"], g["y"], g.get("t"), (jetzt - g["t_bild"]) if g.get("t_bild") else None
+    z = sicht.get("ziel_ohne_gesicht")
+    if z and z.get("x") is not None and jetzt - z.get("t", -1e9) <= ZIEL_OHNE_GESICHT_S: return z["x"], z["y"], z.get("t"), None
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--mitte", action="store_true")
+    ap.add_argument("--wackeln", action="store_true")
+    ap.add_argument("--richtung", action="store_true")
+    ap.add_argument("--gerade", action="store_true")
+    o = ap.parse_args()
+    port = port_finden()
+    if not port: sys.exit("Kein Bus-Adapter mit Hals und Kopf (IDs 30–33) gefunden. Strom am Adapter? Momo angehalten?")
+    h = Hals(port)
+    print(f"Hals-Adapter {port}, antworten: {h.da}, eingerichtet: {h.eingerichtet}")
+    print("Stellung (Grad): " + ", ".join(f"{n} {h.ist[n]:+.1f}" for n in G.HALS))
+    if o.mitte or o.wackeln:
+        h.einschalten(); h.aus(warten=6.0)
+        print("Grundhaltung: " + ", ".join(f"{n} {h.ist[n]:+.1f}" for n in G.HALS))
+    if o.wackeln:
+        for n in h.da:
+            for w in (5.0, -5.0, 0.0):
+                z = [0.0] * 4; z[G.HALS.index(n)] = w; h.ziel_setzen(*z)
+                for _ in range(int(TAKT_HZ)): h.schritt(1.0 / TAKT_HZ, MITTE_GRAD_S); time.sleep(1.0 / TAKT_HZ)
+            print(f"  {n}: ±5° gefahren ({G.BAUPLAN[n][2]})")
+    if o.richtung:
+        if not h.an: h.einschalten(); h.aus(warten=6.0)
+        print("Jedes Gelenk kippt 12° und wieder zurück. Sag, wohin es ging (von Momo aus gesehen).")
+        erg = richtung_fragen(h)
+        if erg:
+            hals_daten_schreiben(HALS_DATEI, richtung=erg)
+            print(f"Gespeichert in {HALS_DATEI}: Richtung {erg}")
+    if o.gerade:
+        h = Hals(port)                                 # Richtung neu gelesen
+        if not h.an: h.einschalten()
+        v = gerade_stellen(h)
+        hals_daten_schreiben(HALS_DATEI, versatz={"head_pitch": v})
+        print(f"Gespeichert in {HALS_DATEI}: Kopf nicken Mitte {v:+.0f}°")
+    print("Drehmoment bleibt an (Kopf würde sonst fallen). Momo wieder starten: sudo systemctl start momo")
+
+
+if __name__ == "__main__":
+    main()

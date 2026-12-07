@@ -1,0 +1,582 @@
+{
+ "_stand": "22.11.2026 (Arme v7.1, Grenzen aus 06_dev_handoff/10_Arme_Greifer.md)",
+ "_erklaerung": {
+  "grenzen_software_grad": "Grenzen, die die Steuersoftware einhält (05_mockups/quelle/animation/gesten.py GRENZEN, arme_v6/LIESMICH 'Bewegungsbereich'). Grad relativ zur Mitte 2048.",
+  "grenzen_hardware_grad": "Grenze, die der Servo selbst im EEPROM (Register 9/11) hält. Arme: mechanisch freier Bereich aus der Bewegungsprüfung (LIESMICH arme_v6). null = keine Grenze (0 … 4095). null auf einer Seite = nur die andere Seite begrenzt. Beine/Hals/Antennen: keine Hardware-Grenze, wie im Original (Steuersoftware begrenzt).",
+  "richtung": "+1 oder −1: welches Vorzeichen eine positive Gradzahl am Servo hat. Erst nach servo_wackeln.py am eingebauten Gelenk eintragen. Solange null, schreibt servo_konfig.py KEINE Winkelgrenzen.",
+  "kp/ki/kd": "Werte aus Open_Duck_Mini_Runtime scripts/configure_motor.py (P 32, I 0, D 0).",
+  "max_temperatur_c": "Werkswert 70 °C (Feetech-Speichertabelle Adresse 13). Die Software reagiert schon bei 60 °C."
+ },
+ "servos": [
+  {
+   "id": 10,
+   "name": "right_hip_yaw",
+   "gelenk": "Hüfte drehen",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -17,
+    17
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 11,
+   "name": "right_hip_roll",
+   "gelenk": "Hüfte rollen",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -12,
+    5
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 12,
+   "name": "right_hip_pitch",
+   "gelenk": "Hüfte nicken",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    16,
+    56
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Hüfte nicken: Servo andersherum montiert (Original-Anleitung, wichtig für die Nullstellung)"
+  },
+  {
+   "id": 13,
+   "name": "right_knee",
+   "gelenk": "Knie",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    55,
+    90
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 14,
+   "name": "right_ankle",
+   "gelenk": "Knöchel",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -64,
+    46
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 20,
+   "name": "left_hip_yaw",
+   "gelenk": "Hüfte drehen",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -17,
+    17
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 21,
+   "name": "left_hip_roll",
+   "gelenk": "Hüfte rollen",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -5,
+    12
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 22,
+   "name": "left_hip_pitch",
+   "gelenk": "Hüfte nicken",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -56,
+    -16
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Hüfte nicken: Servo andersherum montiert (Original-Anleitung, wichtig für die Nullstellung)"
+  },
+  {
+   "id": 23,
+   "name": "left_knee",
+   "gelenk": "Knie",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    55,
+    90
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 24,
+   "name": "left_ankle",
+   "gelenk": "Knöchel",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -64,
+    46
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 30,
+   "name": "neck_pitch",
+   "gelenk": "Hals nicken",
+   "seite": "Mitte",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -20,
+    35
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Summe Hals + Kopf nicken −30 … +20° (Software-Regel)"
+  },
+  {
+   "id": 31,
+   "name": "head_pitch",
+   "gelenk": "Kopf nicken",
+   "seite": "Mitte",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -40,
+    45
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Summe Hals + Kopf nicken −30 … +20° (Software-Regel)"
+  },
+  {
+   "id": 32,
+   "name": "head_yaw",
+   "gelenk": "Kopf drehen",
+   "seite": "Mitte",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -35,
+    35
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Summe Hals + Kopf nicken −30 … +20° (Software-Regel)"
+  },
+  {
+   "id": 33,
+   "name": "head_roll",
+   "gelenk": "Kopf rollen",
+   "seite": "Mitte",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Beine (Pi, OTG)",
+   "grenzen_software_grad": [
+    -30,
+    30
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Summe Hals + Kopf nicken −30 … +20° (Software-Regel)"
+  },
+  {
+   "id": 40,
+   "name": "antenne_l",
+   "gelenk": "Antenne links",
+   "seite": "links",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Antennen (Kopf-Hub, Jetson)",
+   "grenzen_software_grad": [
+    -15,
+    130
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Kopf: Stand Montag prüfen"
+  },
+  {
+   "id": 41,
+   "name": "antenne_r",
+   "gelenk": "Antenne rechts",
+   "seite": "rechts",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Antennen (Kopf-Hub, Jetson)",
+   "grenzen_software_grad": [
+    -15,
+    130
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "Kopf: Stand Montag prüfen"
+  },
+  {
+   "id": 50,
+   "name": "arm_l_1",
+   "gelenk": "Schulter vor/zurück (Servo A)",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    -120,
+    30
+   ],
+   "grenzen_hardware_grad": [
+    -120,
+    30
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 51,
+   "name": "arm_l_2",
+   "gelenk": "Schulter seitlich (Servo B)",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    5,
+    70
+   ],
+   "grenzen_hardware_grad": [
+    5,
+    70
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "beim Laufen ≥ +8° (Software)"
+  },
+  {
+   "id": 52,
+   "name": "arm_l_3",
+   "gelenk": "Ellbogen (Servo E)",
+   "seite": "links",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    -110,
+    20
+   ],
+   "grenzen_hardware_grad": [
+    -110,
+    20
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "seit 17.11.2026 STS3215 am 12-V-Bus (vorher STS3032)"
+  },
+  {
+   "id": 53,
+   "name": "arm_l_4",
+   "gelenk": "Handgelenk drehen (Servo D)",
+   "seite": "links",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Arme 5 V (Mini560 im Unterarm, Jetson)",
+   "grenzen_software_grad": [
+    -90,
+    90
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "mechanisch ±180° frei, Software ±90° wegen Leitung Servo E"
+  },
+  {
+   "id": 54,
+   "name": "arm_l_5",
+   "gelenk": "Greifer (Servo G)",
+   "seite": "links",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Arme 5 V (Mini560 im Unterarm, Jetson)",
+   "grenzen_software_grad": [
+    -90,
+    0
+   ],
+   "grenzen_hardware_grad": [
+    -90,
+    0
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "weiter als −45° offen nur mit Arm vom Körper weg"
+  },
+  {
+   "id": 60,
+   "name": "arm_r_1",
+   "gelenk": "Schulter vor/zurück (Servo A)",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    -120,
+    30
+   ],
+   "grenzen_hardware_grad": [
+    -120,
+    30
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": ""
+  },
+  {
+   "id": 61,
+   "name": "arm_r_2",
+   "gelenk": "Schulter seitlich (Servo B)",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    5,
+    70
+   ],
+   "grenzen_hardware_grad": [
+    5,
+    70
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "beim Laufen ≥ +8° (Software)"
+  },
+  {
+   "id": 62,
+   "name": "arm_r_3",
+   "gelenk": "Ellbogen (Servo E)",
+   "seite": "rechts",
+   "typ": "STS3215 (C018, 12 V)",
+   "spannung_v": 12,
+   "bus": "Bus Arme 12 V (Jetson)",
+   "grenzen_software_grad": [
+    -110,
+    20
+   ],
+   "grenzen_hardware_grad": [
+    -110,
+    20
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "seit 17.11.2026 STS3215 am 12-V-Bus (vorher STS3032)"
+  },
+  {
+   "id": 63,
+   "name": "arm_r_4",
+   "gelenk": "Handgelenk drehen (Servo D)",
+   "seite": "rechts",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Arme 5 V (Mini560 im Unterarm, Jetson)",
+   "grenzen_software_grad": [
+    -90,
+    90
+   ],
+   "grenzen_hardware_grad": null,
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "mechanisch ±180° frei, Software ±90° wegen Leitung Servo E"
+  },
+  {
+   "id": 64,
+   "name": "arm_r_5",
+   "gelenk": "Greifer (Servo G)",
+   "seite": "rechts",
+   "typ": "STS3032",
+   "spannung_v": 5,
+   "bus": "Bus Arme 5 V (Mini560 im Unterarm, Jetson)",
+   "grenzen_software_grad": [
+    -90,
+    0
+   ],
+   "grenzen_hardware_grad": [
+    -90,
+    0
+   ],
+   "richtung": null,
+   "max_drehmoment_promille": 1000,
+   "kp": 32,
+   "ki": 0,
+   "kd": 0,
+   "max_temperatur_c": 70,
+   "hinweis": "weiter als −45° offen nur mit Arm vom Körper weg"
+  }
+ ]
+}

@@ -1,0 +1,68 @@
+﻿Gruppe;Teil;Stk;Wofür;Used for;Shop;Link;EUR ca.
+Antrieb · Actuators;Feetech STS3215 12 V 30 kg·cm (ST-3215-C018);20;10 Beine, 4 Hals/Kopf, 6 Arme (A, B, E);10 legs, 4 neck/head, 6 arms (A, B, E);Eckstein;https://eckstein-shop.de/feetech-st-3215-c018-servo-en;529.00
+Antrieb · Actuators;Feetech STS3032 6 V 4,5 kg·cm;6;4 Arme (Handgelenk D, Greifer G), 2 Antennen;4 arms (wrist D, gripper G), 2 antennas;Eckstein;https://eckstein-shop.de/Feetech-STS3032-6V-45kgcm-Magnetically-Encoded-360-Degree-Serial-Bus-Servo;223.44
+Antrieb · Actuators;Waveshare Bus Servo Adapter (A);4;Beine, Arme 12 V, Antennen im Kopf, 1 zum Konfigurieren am Tisch;legs, arms 12 V, antennas in the head, 1 for bench setup;Eckstein;https://eckstein-shop.de/WaveShare-Serial-Bus-Servo-Driver-Board-for-ST-SC-Serial-Bus-Servos-EN;23.80
+Antrieb · Actuators;Waveshare Servokabel 5264, 3 × 300 + 3 × 900 mm;2;Verlängerungen Arme und Beine;extension cables arms and legs;Amazon.de;https://www.amazon.de/dp/B0GVDFXF7Q;21.98
+Gehirn · Brain;NVIDIA Jetson Orin NX 16 GB auf dem Orin Nano Super Developer Kit (Träger);1;"Momo läuft mit Orin NX 16 GB; Orin Nano Super 8 GB geht auch, Speicher dann knapp";"Momo runs on the Orin NX 16 GB; Orin Nano Super 8 GB works too, memory gets tight";Händler nach Wahl / any dealer;;
+Gehirn · Brain;NVMe-SSD M.2 2280, 256–500 GB;1;System, Modelle, Gedächtnis;system, models, memory;Amazon.de;https://www.amazon.de/dp/B0DC8K6KQD;99.99
+Gehirn · Brain;Kabel XT60-Stecker auf DC-Hohlstecker 5,5 × 2,5 mm, 16 AWG, 30 cm;1;Jetson am 3S-Akku (Polarität messen);Jetson on the 3S battery (check polarity);Amazon.de;https://www.amazon.de/dp/B0FNMFY226;6.99
+Gehirn · Brain;USB-A auf USB-C, 2 × 30 cm + 1 × 50 cm;1;Bus-Adapter Arme, ESP32 Sensorik;arm bus adapter, ESP32 sensors;Amazon.de;https://www.amazon.de/s?k=USB+A+auf+USB+C+Kabel+30cm;12.00
+Gehirn · Brain;USB-A auf Micro-USB, dünn (≤ 3,5 mm), 50 cm;1;Kopfbündel Jetson → Hub im Kopf;head bundle Jetson → hub in the head;Amazon.de;https://www.amazon.de/s?k=USB+A+Micro+USB+Kabel+d%C3%BCnn+50cm;6.00
+Gehirn · Brain;Xbox Wireless Controller;1;Steuerung;remote control;Amazon.de;https://www.amazon.de/dp/B0F2NC69KK;56.90
+Rückenmark · Spinal cord (walking, reflexes);Raspberry Pi Zero 2 WH;1;Laufen, Gleichgewicht, Reflexe;walking, balance, reflexes;Amazon.de;https://www.amazon.de/dp/B0DB2JBD9C;59.90
+Rückenmark · Spinal cord (walking, reflexes);SanDisk High Endurance microSD 32 GB;1;für den Pi;for the Pi;Amazon.de;https://www.amazon.de/dp/B07P14QHB7;20.99
+Rückenmark · Spinal cord (walking, reflexes);Adafruit BNO055 9-DOF IMU;1;Lagesensor im Bauch;IMU in the belly;Eckstein;https://eckstein-shop.de/Adafruit-9-DOF-Absolute-Orientation-IMU-Fusion-Breakout-BNO055-EN;41.59
+Rückenmark · Spinal cord (walking, reflexes);INA226 Strommesser 20 A;1;Akkustrom und -spannung;battery current and voltage;Amazon.de;https://www.amazon.de/dp/B0DGXPWDMP;10.99
+Rückenmark · Spinal cord (walking, reflexes);Fußschalter Pololu 1402 (oder ARCELI SS-5GL, gleiche Bauform);5;"2 je Fuß + 1 Ersatz; Sitz in der Fußaufnahme prüfen";"2 per foot + 1 spare; check the fit in the foot";Eckstein;https://eckstein-shop.de/Pololu-Snap-Action-Switch-with-167mm-Lever-3-Pin-SPDT-5A;14.25
+Kopf · Head;ELECROW CrowPanel Advance 5.0 (DIS02050A);1;Gesicht, 5″-Touchdisplay;face, 5″ touch display;Amazon.de;https://www.amazon.de/dp/B0FX59YQGX;59.99
+Kopf · Head;Seeed ReSpeaker Lite + XIAO ESP32S3;1;2 Mikrofone, Lautsprecherausgang;2 microphones, speaker output;Seeed / Reichelt;https://www.seeedstudio.com/;29.95
+Kopf · Head;Lautsprecher iwui 40 mm, 4 Ω, 3 W, 2 Stück;1;in Reihe am ReSpeaker Lite;in series on the ReSpeaker Lite;Amazon.de;https://www.amazon.de/dp/B0FS23TCSG;
+Kopf · Head;USB-Kamera Svpro SV-USB8MP05AF-FF105 (IMX179, 105°);1;"über dem Display; Halter in der Blende passt nur zu diesem Modell";"above the display; the bezel holder fits only this model";eBay;https://www.ebay.de/itm/158272702038;65.99
+Kopf · Head;Waveshare USB HUB HAT (B);1;USB-Verteiler im Kopf;USB hub in the head;Eckstein;https://eckstein-shop.de/WaveShare-USB-HUB-HAT-B;8.32
+Kopf · Head;USB-UART-Adapter 3,3 V (CH340 oder CP2102);1;CrowPanel UART1 → Hub;CrowPanel UART1 → hub;Amazon.de;https://www.amazon.de/s?k=USB+UART+Adapter+3%2C3V+CP2102;6.00
+Kopf · Head;USB-A auf USB-C, 15 cm, gewinkelt, 3 Stück;1;Hub → ReSpeaker Lite, Bus-Adapter Antennen;hub → ReSpeaker Lite, antenna bus adapter;Amazon.de;https://www.amazon.de/s?k=usb+a+auf+usb+c+kabel+15cm+gewinkelt;10.00
+Kopf · Head;Mini560 Step-down 5 V 5 A, 5 Stück;1;1 im Bauch (Pi Zero), 1 im Kopf (Display, Antennen), je 1 im Unterarm (Servos D, G), Ersatz;1 in the belly (Pi Zero), 1 in the head (display, antennas), 1 per forearm (servos D, G), spare;Amazon.de;https://www.amazon.de/dp/B0FNVBNDRD;9.99
+Kopf · Head;Kugellager 6701ZZ 12 × 18 × 4 mm, 5 Stück;1;Antennenwellen;antenna shafts;Amazon.de;https://www.amazon.de/dp/B0GGTPV488;6.95
+Kopf · Head;Kohlefaserstab Ø 3 mm, ≥ 250 mm;1;2 Antennen à 112 mm (eingeklebt, 2K-Epoxid);2 antennas of 112 mm (glued, 2-part epoxy);Amazon.de;https://www.amazon.de/s?k=Kohlefaserstab+3mm;
+Kopf · Head;Moosgummi / EVA schwarz 1–2 mm, selbstklebend;1;Ringe auf den Mikrofonen, Polster;rings on the microphones, pads;Amazon.de;https://www.amazon.de/dp/B0D6KNK8TS;8.99
+Arme · Arms (v7.1);Kugellager 6805ZZ 25 × 37 × 7 mm, 4 Stück;1;Schulter (2);shoulder (2);Amazon.de;https://www.amazon.de/dp/B0GXXFCVTM;8.09
+Arme · Arms (v7.1);Kugellager 6802ZZ 15 × 24 × 5 mm, 4 Stück;1;Handgelenk (2);wrist (2);Amazon.de;https://www.amazon.de/dp/B0GXX8VY1N;6.56
+Arme · Arms (v7.1);Kugellager 623ZZ 3 × 10 × 4 mm, 10 Stück;1;Greiffinger (2) + Ersatz;gripper finger (2) + spare;Amazon.de;https://www.amazon.de/dp/B0DCNRFZRG;8.19
+Arme · Arms (v7.1);Passscheiben DIN 988 3 × 6 mm, Set;1;Lagerschraube Greifer;gripper pivot screw;Amazon.de;https://www.amazon.de/dp/B0DKY369VN;7.20
+Sensorik · Sensors;Pololu VL53L5CX ToF 8 × 8 (3417);1;"Brust vorne; Tasche passt nur zu dieser Platine";"chest front; the pocket fits only this board";Eckstein;https://eckstein-shop.de/Pololu-VL53L5CX-Time-of-Flight-8x8-Zone-Distance-Sensor-Carrier-with-Voltage-Regulator-400cm-Max-EN;19.95
+Sensorik · Sensors;Adafruit VL53L1X ToF (STEMMA QT, 3967);4;"2 seitlich, 2 Kante unten; Taschen passen nur zu dieser Platine";"2 sides, 2 edge sensors; the pockets fit only this board";Amazon.de;https://www.amazon.de/dp/B09K4V92H1;111.92
+Sensorik · Sensors;RCWL-1601 Ultraschall (3,3 V), 2 Stück;1;vorne (Glas, Spiegel), 1 Ersatz;front (glass, mirrors), 1 spare;Amazon.de;https://www.amazon.de/dp/B0CSK568HN;14.26
+Sensorik · Sensors;Waveshare ESP32-S3-Zero;1;Sensorik-Knoten in der Front;sensor node in the front;Eckstein;https://eckstein-shop.de/WaveShare-ESP32-S3-Mini-Development-Board-ESP32-S3FH4R2-240MHz-24GHz-Wi-Fi-Bluetooth-5-EN;6.95
+Sensorik · Sensors;STEMMA QT / Qwiic 150 mm mit Buchsen;3;"Seiten-ToF; Pi, BNO055 (2472) und INA226 sind bei Momo gelötet";"side ToF; Pi, BNO055 (2472) and INA226 are soldered on Momo";Eckstein;https://eckstein-shop.de/Adafruit-STEMMA-QT-Qwiic-JST-SH-4Pin-Cable-150mm-with-Premium-Female-Sockets-EN;7.05
+Sensorik · Sensors;STEMMA QT / Qwiic 200–300 mm;3;VL53L1X-Kette;VL53L1X chain;Eckstein;https://eckstein-shop.de/navi.php?qs=stemma+qt+cable;7.50
+Strom · Power;Molicel INR21700-M65A mit U-Lötfahne;4;"Akku 3S1P (3 + 1 Ersatz); nur an die Lötfahnen löten";"battery 3S1P (3 + 1 spare); solder only to the tabs";akkuparts24.de;https://www.akkuparts24.de;42.00
+Strom · Power;BMS 3S 40 A mit Balancer;1;"Akkuschutz; Pads vor dem Löten mit dem Aufdruck vergleichen";"battery protection; check pad labels before soldering";Amazon.de;https://www.amazon.de/dp/B083PW16QV;6.99
+Strom · Power;Silikonkabel 14 AWG rot/schwarz;1;Akku-Pack;battery pack;Amazon.de;https://www.amazon.de/dp/B0CC8F3KM6;10.99
+Strom · Power;Silikonkabel 12 AWG rot/schwarz;1;Hauptpfad Akku → Schalter (S1–S6), Lötbaum-Stämme;main path battery → switch (S1–S6), solder tree trunks;Amazon.de;https://www.amazon.de/s?k=Silikonkabel+12+AWG+rot+schwarz;
+Strom · Power;Silikonkabel 16 AWG rot/schwarz;1;Servo-Zweige, Wandler;servo branches, converters;Amazon.de;https://www.amazon.de/dp/B0CC8SHVGW;11.99
+Strom · Power;Silikonkabel 22 AWG rot/schwarz;1;Logik, 5 V;logic, 5 V;Amazon.de;https://www.amazon.de/dp/B09T9J2Y1Q;5.19
+Strom · Power;Schrumpfschlauch Flachmaß 100 mm, 1 m;1;Hülle Akku-Pack;battery pack sleeve;Amazon.de;https://www.amazon.de/dp/B09PYQWQ2R;8.49
+Strom · Power;Amass XT60H, 10 Paar;1;Akku, Not-Aus-Buchse + Brückenstecker, Werkstatt-/Ladebuchse;battery, E-stop socket + bridge plug, workshop/charging socket;Amazon.de;https://www.amazon.de/dp/B086LJTF4B;13.98
+Strom · Power;XT60-Schiebeschalter (Watris);1;"Hauptschalter, trägt den ganzen Strom (18 A; ohne Relais)";"main switch, carries the full current (18 A; no relay)";Amazon.de;https://www.amazon.de/dp/B0FDB8KWCS;8.59
+Strom · Power;Sicherungshalter ATO inline + Flachsicherungen 2–40 A;1;Haupt 15 A, Jetson 5 A, Logik/Kopf 5 A, im Kopf 3 A;main 15 A, Jetson 5 A, logic/head 5 A, in the head 3 A;Amazon.de;https://www.amazon.de/dp/B09B521JK9;15.98
+Strom · Power;Goldstecker 4 mm und 2 mm (Bullet), je Stecker + Buchse, Set;1;Lötbaum Plus/Masse: 4 mm an 12–16 AWG, 2 mm an 18–22 AWG (ersetzt Relais und WAGO);solder tree plus/ground: 4 mm on 12–16 AWG, 2 mm on 18–22 AWG (replaces relay and WAGO);Amazon.de;https://www.amazon.de/s?k=Goldstecker+4mm+2mm+Set;
+Strom · Power;LiPo-Schutztasche;1;Laden und Lagern;charging and storage;Amazon.de;https://www.amazon.de/dp/B09C31KVK1;13.99
+Strom · Power;Li-Ion-Ladegerät 3S mit Strombegrenzung, XT60;1;Laden über die Werkstatt-/Ladebuchse, 12,6 V, max. 3 A;charging via the workshop/charging socket, 12.6 V, max. 3 A;Händler nach Wahl / any dealer;;
+Strom · Power;Labornetzteil 0–30 V, 0–10 A;1;erste Tests mit Strombegrenzung;first tests with current limit;Amazon.de;https://www.amazon.de/dp/B09C8LWV9W;56.99
+Mechanik und Kleinteile · Hardware;Kugellager 6804ZZ 20 × 32 × 7 mm, 4 Stück;1;Hüften (2), Kopf rollen (1);hips (2), head roll (1);Amazon.de;https://www.amazon.de/dp/B0GXX5XTTG;7.32
+Mechanik und Kleinteile · Hardware;ruthex Gewindeeinsätze Sortiment M2–M5;1;alle Einsätze M2/M3;all M2/M3 inserts;Amazon.de;https://www.amazon.de/dp/B08K1BVGN9;29.99
+Mechanik und Kleinteile · Hardware;ruthex Gewindeeinsätze M2,5, 70 Stück;1;Elektronik, Kopf;electronics, head;Amazon.de;https://www.amazon.de/dp/B088QJDPKK;8.99
+Mechanik und Kleinteile · Hardware;Schraubenset M2/M2,5/M3 DIN 912 A2, 900 Stück;1;Zylinderschrauben;socket head screws;Amazon.de;https://www.amazon.de/dp/B0F3HJHFFS;8.29
+Mechanik und Kleinteile · Hardware;Linsenkopf ISO 7380 M3 × 6/8/25 und M2 × 6, Senkkopf DIN 7991 M3 × 8/12, M2,5 × 16;1;Arme, Rumpf, Kopf (Längen je Schritt in der Anleitung);arms, trunk, head (lengths per step in the guide);Amazon.de;https://www.amazon.de/s?k=ISO+7380+M3+Edelstahl+Set;
+Mechanik und Kleinteile · Hardware;Zylinderschraube M3 × 25 DIN 912, 10 Stück;1;Deckel + Joch + Rahmen;lid + yoke + frame;Amazon.de;https://www.amazon.de/s?k=M3+x+25+DIN+912;4.00
+Mechanik und Kleinteile · Hardware;Blechschrauben 2 × 6, 2,5 × 6, 2,5 × 8, 2,2 × 13;1;Platinen, Träger, Hauptschalter;boards, carrier, main switch;Amazon.de;https://www.amazon.de/s?k=Blechschrauben+2%2C5+x+8+Linsenkopf;
+Mechanik und Kleinteile · Hardware;Abstandsbolzen M2,5 × 20, Messing, Set;1;Bus-Adapter-Stapel im Halter oben (4);bus adapter stack on the upper holder (4);Amazon.de;https://www.amazon.de/s?k=Abstandsbolzen+M2%2C5+Messing+Set;
+Mechanik und Kleinteile · Hardware;Loctite 243, 5 ml;1;Metall in Metall (Servo, Horn);metal into metal (servo, horn);Amazon.de;https://www.amazon.de/dp/B00745GNPK;8.04
+Mechanik und Kleinteile · Hardware;Geflechtschlauch 3 mm und 6 mm;1;Kabel an Armen, Beinen, Hals;cables on arms, legs, neck;Amazon.de;https://www.amazon.de/dp/B07ZQ8Y6TX;18.27
+Mechanik und Kleinteile · Hardware;Kabelbinder 2,5 mm, Schrumpfschlauch-Sortiment, Kapton-Band;1;Kabel festlegen, Stecker sichern;fix cables, secure plugs;Amazon.de;https://www.amazon.de/s?k=Schrumpfschlauch+Sortiment+farbig;17.00
+Mechanik und Kleinteile · Hardware;"Dupont-Kabel Buchse-Buchse 20 cm; Schaltlitze 26 AWG; JST-XH/JST-PH-Sets";1;UART, STOP, Fußschalter, Trennstelle Kopf, Lautsprecher;UART, STOP, foot switches, head disconnect, speakers;Amazon.de;https://www.amazon.de/s?k=dupont+kabel+female+female+20cm;30.00
+Filament;PETG-GF weiß (z. B. ERYONE PETG-GF);;"Struktur, Schalen, Kopf, Arme; Verbrauch je Platte zeigt das Bambu-Projekt";"structure, shells, head, arms; consumption per plate shown in the Bambu project";Amazon.de;https://www.amazon.de/s?k=ERYONE+PETG+GF;
+Filament;PETG blau;;Rucksack, Rückenhaube;backpack, back cover;Amazon.de;https://www.amazon.de/s?k=PETG+blau+1.75;
+Filament;PETG-CF schwarz;;Schulterjoch, Front, Gesichtsblende, Hände, Finger (gehärtete Düse);shoulder yoke, front, face bezel, hands, fingers (hardened nozzle);Amazon.de;https://www.amazon.de/dp/B0BYZC99QH;
+Filament;TPU 95A schwarz + rot;;"Sohlen, Greifer-Pads, Antennenkugeln; rot: Not-Aus-Rahmen";"soles, gripper pads, antenna balls; red: E-stop frame";Amazon.de;https://www.amazon.de/dp/B08X6P6YNC;
+Filament;PLA, Farbe egal;;nur Stützen-Kontaktschicht;support interface only;Amazon.de;https://www.amazon.de/s?k=PLA+1.75+1kg;
