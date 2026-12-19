@@ -16,6 +16,7 @@ import steuer, server
 server.starten(18179, 18001)
 
 import gespraech, sehen, antennen, wissen, momo_blick, anmeldung, einstellungen, http.client, io, re, wave
+import vital; vital.rueckenmark = lambda: {"fehlt": "kein Pi in der Prüfung"}      # momo-pi.local im Netz zu suchen dauert sonst je 5 s
 anmeldung.PRUEFEN = lambda n, p: n == "momo" and p == "Richtig#123"     # statt PAM (das prüft pruefen.py einzeln)
 gespraech.L_PORT = 18179
 gespraech.LLM_KLEIN = os.path.join(HIER, "gibt-es-nicht.gguf")   # kein Wechsel im Test (würde llama-server beenden)

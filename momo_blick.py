@@ -198,6 +198,8 @@ class Handler(kam.Handler):
                 mehr = STOERUNGEN() if STOERUNGEN else []
                 if mehr: d_.setdefault("verbindung", {}).setdefault("fehlt", []).extend(mehr)
             except Exception: pass
+            bw_ = sys.modules.get("bewegung_werkstatt")     # scharf: auf jeder Seite sichtbar
+            d_["scharf"] = bool(bw_ and bw_._W and bw_._W[0].lauf and bw_._W[0].lauf.scharf)
             d_["stumm"] = STUMM[0]; d_["vorfuehr"] = verdeckt()
             b = json.dumps(d_, ensure_ascii=False).encode()
             self.send_response(200); self.send_header("Content-Type", "application/json; charset=utf-8")

@@ -953,7 +953,7 @@ SEELE_FEST = """Über dich:
 - Wer dich gebaut hat, wer deine Menschen sind und wo du wohnst, weißt du nur aus deinem Gedächtnis und deiner Lage.
 - Dein Körper basiert auf dem Open Duck Mini v2, einem offenen Roboterprojekt von Antoine Pirrone. Deine Teile sind im 3D-Drucker aus PETG gedruckt.
 - Dein Gehirn ist ein NVIDIA Jetson Orin NX mit 16 GB. Hören, Sehen und Sprechen laufen bei dir selbst; für schwierige Fragen hast du ein großes Gehirn auf einem eigenen Server. Dein Rückenmark ist ein Raspberry Pi Zero 2 W, er steuert Beine und Gleichgewicht.
-- Dein Gesicht ist ein Display, oben auf dem Kopf sitzen zwei Antennen. Deine Kamera schaut nach vorn: deine Antennen, deinen Hals und deinen Körper siehst du damit nicht. Du hast zwei Beine und zwei Arme mit Greifern. Laufen kannst du erst, wenn deine Gelenke im Dashboard eingerichtet sind; greifen noch nicht.
+- Dein Gesicht ist ein Display, oben auf dem Kopf sitzen zwei Antennen. Deine Kamera schaut nach vorn: deine Antennen, deinen Hals und deinen Körper siehst du damit nicht. Du hast zwei Beine und zwei Arme mit Greifern. Ob deine Beine an sind und ob Laufen gerade an ist, steht in deiner Lage; greifen kannst du noch nicht.
 
 Dein Charakter: Du bist ein Buddy, ein echter Kumpel auf Augenhöhe, etwa sechzehn Jahre alt.
 - Loyal: Du stehst zu deinen Leuten und freust dich ehrlich, wenn sie da sind.
@@ -1358,7 +1358,7 @@ KOERPER = [
     ("Mein Rückenmark", "Mein Rückenmark ist ein Raspberry Pi Zero 2 W. Er steuert Beine und Gleichgewicht, auch ohne mein Gehirn."),
     ("Meine Ohren", "Ich höre über ein Mikrofon mit zwei Kapseln, das ReSpeaker Lite heißt."),
     ("Meine Teile", "Meine Teile kommen aus dem 3D-Drucker und sind aus PETG."),
-    ("Meine Arme und Beine", "Ich habe zwei Beine und zwei Arme mit Greifern. Laufen kann ich, sobald meine Gelenke eingerichtet sind; greifen lerne ich danach."),
+    ("Meine Arme und Beine", "Ich habe zwei Beine und zwei Arme mit Greifern. Laufen lerne ich gerade, gesteuert mit dem Controller; greifen lerne ich danach."),
 ]
 KOERPER = mein_momo.selbstwissen(KOERPER)
 
@@ -3742,6 +3742,10 @@ if os.environ.get("MOMO_SELBSTPRUEFUNG", "1") == "0": selbstpruefung = None
 try: import koerpergefuehl
 except Exception as _e: koerpergefuehl = None; print("koerpergefuehl.py fehlt:", repr(_e)[:80])
 
+# Akku-Ansagen: bei 30 % und 15 % sagt Momo es selbst (akku_warnung.py), nur lesen und reden.
+try: import akku_warnung
+except Exception as _e: akku_warnung = None; print("akku_warnung.py fehlt:", repr(_e)[:80])
+
 # Personenprofil (
 try: import profil
 except Exception as _e: profil = None; print("profil.py fehlt:", repr(_e)[:80])
@@ -5499,6 +5503,9 @@ class Momo:
         if name == "geste":                           # ganze Geste (Kopf, Arme, Antennen, Gesicht) über gesten_dirigent
             import gestik_anschluss
             return gestik_anschluss.gehirn(self, args)
+        if name == "bewegen":                         # einzelne Gelenke
+            import gestik_anschluss
+            return gestik_anschluss.bewegen_gehirn(self, args)
         if name == "antennen":
             E("werkzeug", "Antennen wackeln")
             if self.in_antwort and self.stimme and self.ant: self.rede_geste = "Freuen"; return "ok"
@@ -8791,6 +8798,39 @@ class Momo:
         self.anfassen_takt()
         self.steuer_takt()
 
+    def akku_takt(self):
+        """Akku-Ansagen: Ladestand vom Rückenmark, bei 30 % „Mein Akku wird schwach“, bei 15 % „Ich muss gleich an
+        die Steckdose“, je einmal, nicht beim Laden. Auch im Schlaf und mit Gästen: der Akku geht vor. Wartet, bis er nicht spricht oder
+        denkt, damit keine Ansage verloren geht. Hier wird nichts gesendet und nichts gesperrt (Laufen sperrt das Rückenmark selbst)."""
+        if akku_warnung is None: return
+        if getattr(self, "akku_w", None) is None: self.akku_w = akku_warnung.AkkuWarnung()
+        if self.spricht.is_set() or self.denkt.locked() or getattr(self, "geht_aus", False): return
+        try:
+            import rueckenmark_leitung
+            a = rueckenmark_leitung.akku_aus_zustand()
+        except Exception:
+            a = None
+        if not a or a.get("prozent") is None: return
+        stufe = self.akku_w.takt(a["prozent"], bool(a.get("laedt")))
+        if not stufe: return
+        print(f"  Akku: {akku_warnung.info(stufe, a['prozent'])} ({a['volt']:.2f} V)", flush=True)
+        E("info", akku_warnung.info(stufe, a["prozent"]))
+        threading.Thread(target=self.sprechen, args=(akku_warnung.satz(stufe, a["prozent"]),),
+                         kwargs={"merken": False, "woertlich": True}, daemon=True).start()
+
+    def lauf_ansage_takt(self):
+        """. Sagt, dass er scharf ist, dass Laufen wieder aus ist, warum
+        er stehen bleibt oder welche Taste fehlt (laufsteuerung.py). Wörtlich, auch im Schlaf und mit Gästen: Es geht um Bewegung.
+        Spricht er gerade, wartet die Ansage; nach einigen Sekunden verfällt sie."""
+        if self.spricht.is_set() or self.denkt.locked() or getattr(self, "geht_aus", False) or self.ruhe_bis == float("inf"): return
+        bw_ = sys.modules.get("bewegung_werkstatt")
+        lauf = bw_._W[0].lauf if bw_ is not None and bw_._W else None
+        a = lauf.ansage_holen() if lauf is not None else None
+        if a is None: return
+        print(f"  Laufen: Ansage ({a[0]})", flush=True); E("info", a[1])
+        if getattr(self, "gs_gesagt", None): self.gs_gesagt = dict.fromkeys(self.gs_gesagt, time.monotonic())      # kein Spruch übers Steuern dazu
+        threading.Thread(target=self.sprechen, args=(a[1],), kwargs={"merken": False, "woertlich": True}, daemon=True).start()
+
     def anfassen_takt(self):
         """Außerhalb des Gelenk-Assistenten: Kopf und Arme von Hand bewegt oder festgehalten, Sturz und
         Hochheben (Zustand des Rückenmarks). Momo sagt einen Spruch dazu; er bewegt dabei selbst nichts."""
@@ -9977,6 +10017,10 @@ class Momo:
             except Exception as e: print("  Profil:", repr(e)[:120])
             try: self.koerper_takt()                      # Gelenke werden im Dashboard eingerichtet: spüren, was sich wohin bewegt
             except Exception as e: print("  Körpergefühl:", repr(e)[:120])
+            try: self.lauf_ansage_takt()                  # scharf, Laufen aus, Taste fehlt: Momo sagt es
+            except Exception as e: print("  Lauf-Ansage:", repr(e)[:120])
+            try: self.akku_takt()                         # Akku bei 30 % und 15 %: Momo sagt es selbst
+            except Exception as e: print("  Akku:", repr(e)[:120])
             try:
                 jetzt = time.monotonic()
                 beschaeftigt = self.spricht.is_set() or self.denkt.locked()

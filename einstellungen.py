@@ -22,7 +22,7 @@ ORDNER = os.environ.get("MOMO_WISSEN", "/opt/momo/wissen")
 DATEI = os.path.join(ORDNER, "einstellungen.json")
 STANDARD = {"fern_modus": "alles", "fern_start": 4.0, "eigene_worte": True, "musik_quelle": "soundcloud,youtube", "musik_pegel": 0.5, "stimm_db": -5.0,
             "tv_merken": True, "rueckenmark": "http://momo-pi.local:8081", "standort": "", "zuhause": "", "zuhause_adresse": "", "mikro_kanal": "mittel", "stimm_modell": "resnet34",
-            "netz_auskunft": True, "beruehrung": True, "echo_abzug": True, "blick_lausch": True, "raum_musik": True, "zuschauen": True, "koerper_melden": True, "unterbrechen": True, "geraeusche": True, "unterricht": True, "wer_spricht": True, "vorfuehr": False, "gesten": True, "vertrautheit": True,
+            "netz_auskunft": True, "beruehrung": True, "echo_abzug": True, "blick_lausch": True, "raum_musik": True, "zuschauen": True, "koerper_melden": True, "unterbrechen": True, "geraeusche": True, "unterricht": True, "wer_spricht": True, "vorfuehr": False, "gesten": True, "vertrautheit": True, "im_staender": False, "alle_richtungen": False,
             "belegung": {}, "nummern": {"tasten": {}, "achsen": {}}}   # Xbox-Controller: was von der Vorgabe abweicht (controller.py: TEILE, TASTEN_VORGABE)
 ERLAUBT = {"mikro_kanal": ("mittel", "0", "1"), "stimm_modell": ("resnet34", "resnet293"), "fern_modus": ("alles", "lernen", "aus"), "musik_quelle": ("soundcloud,youtube", "soundcloud", "youtube", "soundcloud,youtube,archiv", "archiv", "aus")}
 _W = dict(STANDARD)

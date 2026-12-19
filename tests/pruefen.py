@@ -69,9 +69,9 @@ def ablauf():
     arbeit = tempfile.mkdtemp(prefix="momo_test_")
     for f in ("unterricht.py", "richtung.py", "routinen.py", "post.py", "faehigkeiten.py", "beziehung.py", "momo_entstehung.md", "momo_vorfuehrung.md"): shutil.copy(os.path.join(INB, f), arbeit)
     shutil.copytree(os.path.join(INB, "faehigkeiten"), os.path.join(arbeit, "faehigkeiten"), dirs_exist_ok=True)
-    for f in ("gespraech.py", "sehen.py", "antennen.py", "antennen_gesten.json", "servos_momo.json", "wissen.py", "hinschauen.py", "leute.py", "momo_blick.py", "dinge.py", "wiki.py", "wiki_seite.py", "wiki_vorfuehr.py", "statistik.py", "musik.py", "alltag.py", "vital.py", "kommunikation_seite.py",
+    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "sehen.py", "antennen.py", "antennen_gesten.json", "servos_momo.json", "wissen.py", "hinschauen.py", "leute.py", "momo_blick.py", "dinge.py", "wiki.py", "wiki_seite.py", "wiki_vorfuehr.py", "statistik.py", "musik.py", "alltag.py", "vital.py", "kommunikation_seite.py",
               "anmeldung.py", "anmeldung_gesichter.json", "einstellungen.py", "live_seite.py", "controller.py", "controller_seite.py", "internet.py", "sicherung.py", "stimme_vi.py", "wetter.py", "echo.py",
-              "gelenke_seite.py", "gelenke_werkstatt.py", "gesten_seite.py", "lage_seite.py", "lage_werkstatt.py", "bewegung_seite.py", "bewegung_werkstatt.py", "lenk_trimm.py", "laufsteuerung.py", "profil.py", "umgang.py"):
+              "gelenke_seite.py", "gelenke_werkstatt.py", "gesten_seite.py", "lage_seite.py", "lage_werkstatt.py", "bewegung_seite.py", "bewegung_werkstatt.py", "lenk_trimm.py", "laufsteuerung.py", "profil.py", "umgang.py", "netzschutz.py"):
         shutil.copy(os.path.join(INB, f), arbeit)
     shutil.copytree(os.path.join(INB, "web"), os.path.join(arbeit, "web"), dirs_exist_ok=True)
     for f in os.listdir(os.path.join(TESTS, "attrappen")):
@@ -79,6 +79,7 @@ def ablauf():
     shutil.copy(os.path.join(TESTS, "szenario.py"), arbeit)
     env = dict(os.environ, MOMO_TEST_CACHE=CACHE, PYTHONUNBUFFERED="1", MOMO_WISSEN=os.path.join(arbeit, "wissen"),
                MOMO_ANMELDUNG_DATEI=os.path.join(arbeit, "wissen", "anmeldung.json"), MOMO_JS=os.path.join(arbeit, "kein_controller*"), MOMO_HOER_VERGLEICH="0",
+               MOMO_TLS_ORDNER=os.path.join(arbeit, "tls"), MOMO_HTTPS_PORT="18443",
                MOMO_ORTE=os.path.join(arbeit, "orte.json"), MOMO_SICHERUNGEN=os.path.join(arbeit, "sicherungen"), MOMO_NETZ_DB=os.path.join(arbeit, "netz.db"), MOMO_NETZ_AUSKUNFT="0")
     t = time.monotonic()
     try:
@@ -402,7 +403,7 @@ def ohren():
     """Startreihenfolge bei knappem Speicher (echte ohren_laden aus gespraech.py, Whisper und Stimme als Attrappen)."""
     print("\nOhren bei knappem Speicher (echte gespraech.ohren_laden):")
     arbeit = tempfile.mkdtemp(prefix="momo_ohr_")
-    for f in ("gespraech.py", "wissen.py", "hinschauen.py", "leute.py"): shutil.copy(os.path.join(INB, f), arbeit)
+    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "wissen.py", "hinschauen.py", "leute.py"): shutil.copy(os.path.join(INB, f), arbeit)
     for f in os.listdir(os.path.join(TESTS, "attrappen")):
         if f.endswith(".py"): shutil.copy(os.path.join(TESTS, "attrappen", f), arbeit)
     code = r'''
@@ -572,7 +573,7 @@ def texte():
     """Vorlesen ohne Werkzeug-Text, Vorstellung mit Gruß wird als Name erkannt (echte gespraech.py, Attrappen)."""
     print("\nTexte und Namen (echte gespraech.py):")
     arbeit = tempfile.mkdtemp(prefix="momo_txt_")
-    for f in ("gespraech.py", "wissen.py", "hinschauen.py", "leute.py"): shutil.copy(os.path.join(INB, f), arbeit)
+    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "wissen.py", "hinschauen.py", "leute.py"): shutil.copy(os.path.join(INB, f), arbeit)
     for f in os.listdir(os.path.join(TESTS, "attrappen")):
         if f.endswith(".py"): shutil.copy(os.path.join(TESTS, "attrappen", f), arbeit)
     code = r'''
@@ -631,7 +632,7 @@ def ansprache_und_befehle():
     """Wann fühlt sich Momo angesprochen, Befehle in drei Sprachen, Mimik auf Zuruf, Fernsehen merken (echte gespraech.py)."""
     print("\nAnsprache, Befehle, Mimik, Fernsehen (echte gespraech.py):")
     arbeit = tempfile.mkdtemp(prefix="momo_ans_")
-    for f in ("gespraech.py", "wissen.py", "hinschauen.py", "leute.py", "wiki.py", "momo_seele.md", "musik.py", "alltag.py", "sehen.py", "einstellungen.py"): shutil.copy(os.path.join(INB, f), arbeit)
+    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "wissen.py", "hinschauen.py", "leute.py", "wiki.py", "momo_seele.md", "musik.py", "alltag.py", "sehen.py", "einstellungen.py"): shutil.copy(os.path.join(INB, f), arbeit)
     for f in os.listdir(os.path.join(TESTS, "attrappen")):
         if f.endswith(".py"): shutil.copy(os.path.join(TESTS, "attrappen", f), arbeit)
     code = r"""
@@ -3018,7 +3019,8 @@ esac
     ant, getan = [], []
     C.ANTENNEN = lambda l, r: ant.append((l, r)); C.AKTION = lambda satz: getan.append(("satz", satz)); C.MUSIK = lambda t: getan.append(("musik", t))
     C.GESTE = lambda n: getan.append(("geste", n)); C.PAUSE_TASTE = lambda: getan.append(("pause", ""))
-    C.einstellen({"X": {"art": "satz", "wert": "Momo, wie spät ist es?"}, "LT": {"art": "satz", "wert": "Hallo Momo"}}, {"tasten": {}, "achsen": {}})
+    C.einstellen({"X": {"art": "satz", "wert": "Momo, wie spät ist es?"}, "LT": {"art": "satz", "wert": "Hallo Momo"}, "LB": {"art": "geste", "wert": "Freuen"},
+                  "A": {"art": "pause", "wert": ""}, "RT": {"art": "antenne", "wert": ""}}, {"tasten": {}, "achsen": {}})
     C.starten()
     P = lambda nr, wert, art, n: struct.pack("IhBB", nr, wert, art, n)
     with open(fifo, "wb", buffering=0) as f:
@@ -3035,9 +3037,25 @@ esac
           "Steuerkreuz hoch und rechts zählen einzeln; gehaltene Teile stehen im Stand (für Kacheln und 3D-Modell)",
           getan[:6] == [("geste", "Freuen"), ("pause", ""), ("satz", "Momo, wie spät ist es?"), ("geste", "Nachdenken"), ("satz", "Momo, sprich lauter"), ("musik", "weiter")]
           and st1["teile"] == ["LB"] and st1["taste"] == 0 and st2["teile"] == ["DR", "LB"], f"{getan} {st1['teile']} {st2['teile']}")
-    check("Schultertasten unten: als Vorgabe kippt RT die linke Antenne wie im Original, und nach dem Loslassen gehören die Antennen wieder Momo; "
+    check("Schultertasten unten: auf Antenne belegt kippt RT die linke Antenne wie im Original, und nach dem Loslassen gehören die Antennen wieder Momo; "
           "mit einem Satz belegt (hier LT), sagt sie den Satz und bewegt keine Antenne",
           ant[:3] == [(55.0, 0.0), (110.0, 0.0), (None, None)] and getan[6:] == [("satz", "Hallo Momo")] and st2["achse_bewegt"] == 6, f"{ant} {getan[6:]}")
+    # Scharf: Momo sagt es wörtlich, wartet, bis er frei ist, und schweigt ausgeschaltet
+    import types
+    warteschlange, gesagt = [("scharf", "Achtung, ich bin scharf!")], []
+    lauf = types.SimpleNamespace(scharf=True, ansage_holen=lambda: warteschlange.pop(0) if warteschlange else None)
+    alt_bw = sys.modules.get("bewegung_werkstatt"); sys.modules["bewegung_werkstatt"] = types.SimpleNamespace(_W=[types.SimpleNamespace(lauf=lauf)])
+    mo = types.SimpleNamespace(spricht=threading.Event(), denkt=threading.Lock(), ruhe_bis=0.0, gs_gesagt={"stoert": -1e9}, sprechen=lambda t, **kw: gesagt.append((t, kw.get("woertlich"))))
+    mo.spricht.set(); g.Momo.lauf_ansage_takt(mo); wartet = (list(gesagt), len(warteschlange)); mo.spricht.clear()
+    mo.ruhe_bis = float("inf"); g.Momo.lauf_ansage_takt(mo); aus_ = len(warteschlange); mo.ruhe_bis = 0.0
+    g.Momo.lauf_ansage_takt(mo); g.Momo.lauf_ansage_takt(mo); time.sleep(0.1)
+    import koerpergefuehl as KG
+    lage_an = KG.zustand_text(None, None, None); lauf.scharf = False; lage_aus = KG.zustand_text(None, None, None)
+    if alt_bw is None: del sys.modules["bewegung_werkstatt"]
+    else: sys.modules["bewegung_werkstatt"] = alt_bw
+    check("Scharf: Momo sagt es genau einmal und wörtlich, wartet, solange er spricht, schweigt ausgeschaltet; seine Lage nennt scharf oder die Menü-Taste, nie mehr „kann nicht laufen“",
+          wartet == ([], 1) and aus_ == 1 and gesagt == [("Achtung, ich bin scharf!", True)] and mo.gs_gesagt["stoert"] > 0 and "Laufen: scharf" in lage_an and "Menü-Taste" in lage_aus
+          and "erst, wenn deine Gelenke" not in g.SEELE_FEST + open(os.path.join(INB, "momo_seele.md"), encoding="utf-8").read(), f"{wartet} {aus_} {gesagt} {lage_aus}")
     tl = {t["teil"]: t for t in la["teile"]}; cs = controller_seite.SEITE.decode(); mb = open(os.path.join(INB, "momo_blick.py"), encoding="utf-8").read()
     js = open(os.path.join(INB, "web", "momo.js"), encoding="utf-8").read(); eq = ein.SEITE.decode(); qg = open(os.path.join(INB, "gespraech.py"), encoding="utf-8").read()
     fehler = []
@@ -3048,9 +3066,9 @@ esac
     except ValueError as e: nr_f = str(e)
     alt_w = (ein.ORDNER, ein.DATEI) if hasattr(ein, "DATEI") else None
     C.einstellen({}, {"tasten": {"X": 2}, "achsen": {"KX": 16}}); la2 = C.lage(); C.einstellen({}, {"tasten": {}, "achsen": {}})
-    check("Belegung wie im Original, soweit Momo es heute kann: 19 Teile, 17 belegbar (A Pause, LT/RT Antennen; keine Teilen-Taste, der Controller hat keine), Knüppel fest (Laufen und Drehen kommen mit den Beinen), bei "
+    check("Belegung wie im Studio (17.12.2026): 19 Teile, 15 belegbar (keine Teilen-Taste, der Controller hat keine), Knüppel, Menü und Ansicht fest fürs Laufen, Menü heißt „Laufen an und aus“, bei "
           "jedem Teil steht, was es im Original tut; Unsinn wird mit einer klaren Meldung abgelehnt; angelernte Nummern gelten sofort und stehen bei der Taste",
-          len(tl) == 19 and len(C.BELEGBAR) == 17 and "SH" not in tl and "SH" not in C.TASTEN_VORGABE and tl["LS"]["fest"] and "0,15 m/s" in tl["LS"]["original"] and tl["A"]["belegung"]["art"] == "pause" and tl["A"]["nummer"] == "Taste 0"
+          len(tl) == 19 and len(C.BELEGBAR) == 15 and tl["MN"]["fest"].startswith("Laufen an und aus") and not {"MN", "VW", "LS", "RS"} & set(C.BELEGBAR) and "SH" not in tl and "SH" not in C.TASTEN_VORGABE and tl["LS"]["fest"] and "0,15 m/s" in tl["LS"]["original"] and tl["A"]["belegung"]["art"] == "pause" and tl["A"]["nummer"] == "Taste 0"
           and tl["X"]["geaendert"] and tl["X"]["text"] == "„Momo, wie spät ist es?“" and tl["RT"]["text"] == "Antenne kippt mit" and tl["DU"]["nummer"] == "Achse 7 (hoch)"
           and all(fehler) and "LS" in fehler[0] and "LT und RT" in fehler[1] and nr_f and la2["tasten"]["X"] == 2 and la2["angelernt"] == {"tasten": {"X": 2}, "achsen": {"KX": 16}}
           and C.belegung_pruefen({"B": {"art": "geste", "wert": "Freuen"}}) == {"B": {"art": "geste", "wert": "Freuen"}} and ein.setzen({"belegung": {"A": {"art": "antenne"}}}) != ""
@@ -4202,10 +4220,10 @@ def mimiken_1511_pruefen():
           f"{zg('traurig')[0]} {m('Zeig mal deinen Hundeblick')} {m('Zeig mal, wie du mit den Augen rollst')} {m('Schau, ich hab Brot besorgt')}")
     marken = re.findall(r"\[(\w+)\]", g.GEFUEHLE)
     gf = g.gefuehl
-    check("Emotionen in allen Sprachen gleich: eine Liste mit zwanzig Gefühlen – darunter nachdenklich, vorsichtig, wütend, ängstlich, aufgeregt, verärgert, neugierig, "
+    check("Emotionen in allen Sprachen gleich: eine Liste mit 21 Gefühlen – darunter nachdenklich, vorsichtig, wütend, ängstlich, aufgeregt, verärgert, neugierig, "
           "erschrocken –, alle sind Ausdrücke des Displays, und dieselbe Liste steht im deutschen, vietnamesischen und in jedem weiteren Systemtext. Schreibt das "
           "Modell die Marke mit Umlaut oder in seiner Sprache ([wütend], [happy], [asustado]), gilt sie trotzdem; Unbekanntes fällt auf die Wörter des Satzes zurück",
-          len(marken) == len(set(marken)) == 20 and all(x in g.AUSDRUECKE for x in marken)
+          len(marken) == len(set(marken)) == 21 and all(x in g.AUSDRUECKE for x in marken if x != "stur")      # stur ist ein Schalter, das Gesicht dazu ist veraergert
           and {"nachdenklich", "vorsichtig", "wuetend", "aengstlich", "aufgeregt", "veraergert", "neugierig", "erschrocken", "mitfuehlend"} <= set(marken)
           and g.GEFUEHLE in g.SYSTEM and g.GEFUEHLE in g.SYSTEM_VI and all(g.GEFUEHLE in t for t in g.SYSTEM_SPRACHE.values()) and "{gefuehle}" not in g.SYSTEM + g.SYSTEM_VI
           and "[mitfuehlend]; [traurig] nur, wenn du selbst traurig bist" in g.SYSTEM and all(v in g.AUSDRUECKE for v in g.MARKE_FREMD.values())
@@ -5576,9 +5594,9 @@ def rueckenmark_1611_pruefen():
           k["herzschlag_auslauf_s"] == 2 and 0 < verlauf[1][2] < 0.1 and any(m == "walk" and v == 0 for t, m, v in verlauf if t > 1.0)
           and ende is not None and abs(ende - 1.0 - frist) < 0.1 and all(m == "stand" for t, m, _ in verlauf if t >= ende), (verlauf[1], ende, frist))
     check("Rückenmark, Start und Herzschlag: Ohne Befehl bleiben die Servos stromlos; „stand“ schaltet ein, „walk“ läuft (Tempo auf die Grenzen der Policy "
-          "begrenzt: vor 0,15, seitlich 0,11 m/s, drehen 1 rad/s). Kommt 500 ms kein Befehl, steht Momo und meldet einmal heartbeat_lost. Danach läuft er "
+          "begrenzt: vor 0,15, seitlich nach rueckenmark.json, drehen 1 rad/s). Kommt 500 ms kein Befehl, steht Momo und meldet einmal heartbeat_lost. Danach läuft er "
           "erst wieder, wenn der Jetson einmal etwas anderes als „walk“ geschickt hat (bewusste Freigabe)",
-          (m0, m1, m2) == ("torque_off", "stand", "walk") and g2 == (0.15, -0.11, 1.0) and (m3, m4) == ("stand", "stand") and n_hb == 1
+          (m0, m1, m2) == ("torque_off", "stand", "walk") and g2 == (0.15, k["geschw_grenzen"]["vy"][0], 1.0) and (m3, m4) == ("stand", "stand") and n_hb == 1
           and (m5, m6, m7) == ("stand", "stand", "walk") and st.sperre is None, f"{(m0, m1, m2, m3, m4, m5, m6, m7)} {g2} {ev_all}")
     # ── STOP-Leitung
     st = R.Steuerung(k_frei); ev_all = []
@@ -5693,10 +5711,10 @@ def rueckenmark_1611_pruefen():
     for i in range(1, 30): rmk.takt(6.0 + i * 0.02)
     z2 = [js.loads(z) for z in g_.raus.decode().splitlines()]
     check("Rückenmark, Ablauf: Beim Start meldet es „ready“ mit Version und wiederholt das alle 5 s, bis der Jetson spricht (der Jetson startet später). Der "
-          "Zustand kommt 20-mal je Sekunde mit den Feldern des Protokolls 0.8 (mode, imu in rad, feet, bat, akku_pct, stop, fall, sperre, servo_temp_max). Ein "
+          "Zustand kommt 20-mal je Sekunde mit den Feldern des Protokolls 0.8 (mode, imu in rad, feet, bat, akku_pct, stop, fall, sperre, bus, servo_temp_max). Ein "
           "fehlendes Teil wird einmal als error gemeldet, das Programm läuft weiter. Nach dem ersten Befehl kein „ready“ mehr; der Kopf geht an die Hardware",
           len(ready) == 2 and ready[0] == {"t": "ready", "fw": R.FW} and 118 <= len(states) <= 122
-          and set(states[0]) == {"t", "seq", "mode", "imu", "feet", "bat", "akku_pct", "stop", "fall", "sperre", "servo_temp_max"}
+          and set(states[0]) == {"t", "seq", "mode", "imu", "feet", "bat", "akku_pct", "stop", "fall", "sperre", "bus", "servo_temp_max"}
           and states[0]["mode"] == "torque_off" and [s["seq"] for s in states[:3]] == [1, 2, 3] and states[0]["akku_pct"] == int(round(R.Akku(**k["akku"]).aus_spannung(11.8, 0.4)))
           and len(errs) == 1 and errs[0]["teil"] == "Servo-Bus" and not any(z["t"] == "ready" for z in z2)
           and all(z["mode"] == "stand" for z in z2 if z["t"] == "state") and A.modi[-1][0] == "stand" and abs(A.modi[-1][2][1] - math.degrees(0.2)) < 1e-6,

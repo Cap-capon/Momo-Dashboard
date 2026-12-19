@@ -411,6 +411,23 @@ def _teil(name, o):
     return f"{name}: dran, {da} Servos antworten, gerade ohne Kraft"
 
 
+def _im_staender():
+    """Schalter „Im Ständer“ der Seite Gesten."""
+    import sys
+    gd_ = sys.modules.get("gesten_dirigent")
+    return bool(gd_ is not None and getattr(gd_, "IM_STAENDER", [False])[0])
+
+
+def _lauf_text():
+    """Ob er gerade laufen darf (laufsteuerung.py). Am sagte er „laufen kann ich noch nicht“, obwohl nur die Menü-Taste fehlte."""
+    import sys
+    bw = sys.modules.get("bewegung_werkstatt")
+    l = bw._W[0].lauf if bw is not None and getattr(bw, "_W", None) else None
+    if l is None: return ""
+    if l.scharf: return "Laufen: scharf, mit dem linken Knüppel am Controller läufst du los"
+    return "Laufen: gerade aus; zum Laufen drückt man am Controller die Menü-Taste (drei Striche), dann den linken Knüppel"
+
+
 def zustand_text(hals, arme, z=None, w=None, jetzt=None):
     """Ein Satz für die Lage: Kopf/Hals, Arme, Beine – dran, an oder aus. w: laufender Gelenk-Assistent oder None."""
     jetzt = time.monotonic() if jetzt is None else jetzt
@@ -421,9 +438,11 @@ def zustand_text(hals, arme, z=None, w=None, jetzt=None):
     if z and jetzt - z.get("_t", -1e9) <= RM_FRISCH_S:
         m = z.get("mode")
         teile.append("Beine: " + ("du bist umgefallen, ohne Kraft" if z.get("fall") else BEIN_MODUS.get(m, f"Modus {m}"))
-                     + (", du spürst ihre Stellung" if z.get("beine") else ""))
+                     + (", du spürst ihre Stellung" if z.get("beine") else "")
+                     + (" – du hängst im Ständer, Kopf und Arme darfst du trotzdem bewegen" if _im_staender() and m == "torque_off" and not z.get("fall") else ""))
     else:
         teile.append("Beine: Rückenmark meldet sich gerade nicht")
+    if _lauf_text(): teile.append(_lauf_text())
     return (" Dein Körper jetzt: " + "; ".join(teile) + ". Du hast zwei Arme mit Greifern und zwei Beine. Fragt jemand danach, sag ehrlich,"
             " was davon an ist und was aus.")
 

@@ -94,7 +94,17 @@ LERN_ANTEIL = 0.5
 LERN_FENSTER = 1                   # ein falsches Fenster reicht: ein Irrtum zeigt sich sofort wieder und wird zurückgedreht
 LERN_RUHE_GRAD_S = 3.0             # so langsam darf das Gesicht vor der Bewegung (Kopf still) wandern, sonst geht der Mensch gerade
 
-HALS_VORN_MAX = 10.0               # Grad, neck_pitch oben, im Stand und beim Gehen
+HALS_VORN_MAX = 10.0
+# Hals hinten: „sein Kopf hängt beim Stehen zu weit vorn, weil der so schwer ist“ – „Das untere Servo
+# sollte immer hinten stehen, so weit wie es geht“ – „Kopf neigen geht auch so, hoch und runter gucken auch“. Der Hals (neck_pitch, plus =
+# Kopf in den Nacken, Notiz 17.12.) steht darum in der Grundhaltung hinten: kalibrierte Obergrenze minus HALS_HINTEN_ABSTAND, höchstens
+# HALS_HINTEN_MAX (Messung 17.12.: 20° harte Grenze, 25° kippt ihn rückwärts; genauen Wert gibt der).
+# Nicken gleicht aus (nick − hals), damit er geradeaus schaut; Gucken, Drehen, Neigen laufen über die Kopfservos.
+# VOR DEM ERSTEN EINSATZ am Gerät prüfen: Hals plus muss den Kopf nach HINTEN nehmen (python3 hals.py --richtung).
+HALS_HINTEN = True
+HALS_HINTEN_ABSTAND = 3.0          # Grad Abstand zum kalibrierten Anschlag
+HALS_HINTEN_MAX = 15.0             # Grad höchstens (Hals_Ausgleich_Jetson_2026-12-17.md)
+LAUF_HALS_HINTEN = False           # beim Gehen auch hinten: erst, wenn der die Lauf-Policy darauf umgestellt hat
 LAUF_HALS = 0.0                    # Grad: beim Gehen steht der Hals fest hier
 LAUF_ROLL_MAX = 15.0               # Grad: beim Gehen höchstens so viel rollen
 LAUFBEREIT_GRAD = 1.0              # so nah muss der Hals an LAUF_HALS sein (und Rollen in LAUF_ROLL_MAX), bevor er losgehen darf
@@ -198,7 +208,15 @@ class Hals:
             self.grenzen = {n: (lo * SICHER, hi * SICHER) for n, (lo, hi) in G.grenzen_grad(None, list(G.HALS)).items()}
             print(f"  Hals: Gelenke nicht eingerichtet ({fehler[0]}) → nur {int(SICHER * 100)} % des Bereichs"
                   + (f"; Richtung/Mitte aus {hals_datei}" if self.daten else "; Richtung unbekannt (python3 hals.py --richtung)"), flush=True)
-        lo, hi = self.grenzen["neck_pitch"]; self.grenzen["neck_pitch"] = (lo, min(hi, HALS_VORN_MAX))
+        g_ = ((self.daten or {}).get("gelenke") or {}).get("neck_pitch") or {}
+        a_ = g_.get("anschlag_grad")
+        self.hals_hinten_ok = bool(HALS_HINTEN and not G.pruefen(self.daten, ["neck_pitch"]) and isinstance(a_, list) and len(a_) == 2
+                                   and all(isinstance(x, (int, float)) for x in a_) and isinstance(g_.get("grenze_grad"), list))
+        lo, hi = self.grenzen["neck_pitch"]
+        if self.hals_hinten_ok: hi = min(hi, G.grenzen_grad(self.daten, ["neck_pitch"])["neck_pitch"][1])   # gemessene Grenze
+        self.grenzen["neck_pitch"] = (lo, min(hi - HALS_HINTEN_ABSTAND, HALS_HINTEN_MAX) if self.hals_hinten_ok else min(hi, HALS_VORN_MAX))
+        if HALS_HINTEN and not self.hals_hinten_ok:
+            print("  Hals: nicht eingerichtet (Richtung/Anschläge fehlen) → Hals bleibt in der Grundhaltung auf 0°, nicht hinten", flush=True)
         with self.bl: self.da = [n for n in G.HALS if self.bus.ping(IDS[n])]
         if len(self.da) < 4: print(f"  Hals: antwortet nicht: {', '.join(n for n in G.HALS if n not in self.da)}", flush=True)
         self.ist = self._lesen() or {n: 0.0 for n in G.HALS}       # zuletzt gestellt (Grad)
@@ -285,13 +303,31 @@ class Hals:
         """Grenzen je Gelenk jetzt: eingerichtet bzw. halber Bereich, Hals vorn, beim Gehen Hals fest und Rollen ±LAUF_ROLL_MAX."""
         g = self.grenzen
         if self.laeuft() is not None:
-            g = dict(g, neck_pitch=(LAUF_HALS, LAUF_HALS), head_roll=(max(g["head_roll"][0], -LAUF_ROLL_MAX), min(g["head_roll"][1], LAUF_ROLL_MAX)))
+            lh_ = self.hals_grund(True)
+            g = dict(g, neck_pitch=(lh_, lh_), head_roll=(max(g["head_roll"][0], -LAUF_ROLL_MAX), min(g["head_roll"][1], LAUF_ROLL_MAX)))
         return g
+
+    def hals_grund(self, gehen=None):
+        """Halswinkel der Grundhaltung jetzt: im Stand hinten (HALS_HINTEN), beim Gehen LAUF_HALS (bis LAUF_HALS_HINTEN)."""
+        gehen = (self.laeuft() is not None) if gehen is None else gehen
+        hinten = max(0.0, self.grenzen["neck_pitch"][1]) if getattr(self, "hals_hinten_ok", False) else 0.0
+        if gehen: return hinten if LAUF_HALS_HINTEN else LAUF_HALS
+        return hinten
+
+    def lauf_nick(self):
+        """Nicken beim Gehen relativ zur Grundhaltung. Mit LAUF_HALS_HINTEN dieselbe Haltung wie im Stand (Hals hinten, Nicken
+        = −Hals, geradeaus), 19:37: Gehen und Balancieren mit Hals +15°/Nicken −15°."""
+        return 0.0 if LAUF_HALS_HINTEN else LAUF_NICK
+
+    def _mitte(self, nick=0.0, gier=0.0, roll=0.0, hals=0.0):
+        """Ziel relativ zur Grundhaltung: hals/nick wie früher um 0 gedacht; der Hals steht hinten, Nicken gleicht ihn aus."""
+        h = self.hals_grund()
+        self.ziel_setzen(h + hals, nick - h, gier, roll)
 
     def laufbereit(self):
         """Darf er losgehen? Erst wenn der Hals in der Laufstellung steht und Rollen klein ist (sonst kippt er beim ersten Schritt).
         Wer losgehen will, setzt vorher laeuft (Laufblick fährt den Hals dorthin) oder ruft ziel_setzen mit Hals 0."""
-        return abs(self.ist["neck_pitch"] - LAUF_HALS) <= LAUFBEREIT_GRAD and abs(self.ist["head_roll"]) <= LAUF_ROLL_MAX + 0.5
+        return abs(self.ist["neck_pitch"] - self.hals_grund(True)) <= LAUFBEREIT_GRAD and abs(self.ist["head_roll"]) <= LAUF_ROLL_MAX + 0.5
 
     def schritt(self, dt, tempo=TEMPO_GRAD_S):
         """Ein Takt zum Ziel: höchstens tempo, Tempo ändert sich höchstens um BESCHL_GRAD_S2·dt, rechtzeitig bremsen. → Stellung (Grad)."""
@@ -328,7 +364,7 @@ class Hals:
             self.ankunft = jetzt + 0.5                 # Bilder aus der Geste zählen nicht
             if jetzt - t0 <= geste_["dauer"]:
                 q = _ablauf_stellung(geste_, jetzt - t0)
-                self.ziel_setzen(*(q.get(n, 0.0) for n in G.HALS))          # beim Gehen klemmt ziel_setzen Hals und Rollen
+                self._mitte(q.get("head_pitch", 0.0), q.get("head_yaw", 0.0), q.get("head_roll", 0.0), q.get("neck_pitch", 0.0))   # Hals hinten bleibt
                 return TEMPO_GRAD_S
             self.ablauf = None
         gl = self.geste_l
@@ -344,7 +380,7 @@ class Hals:
             self.geste_l = None; self.ziel_setzen(*basis)
         if wz is not None:                             # beim Laufen: dorthin schauen, wohin er läuft, etwas zum Boden
             self.drehen, self.blick, self.lern_alt = 0.0, None, None
-            self.ziel_setzen(LAUF_HALS, LAUF_NICK, max(-LAUF_BLICK_MAX, min(LAUF_BLICK_MAX, LAUF_BLICK * float(wz))), 0.0)
+            self._mitte(self.lauf_nick(), max(-LAUF_BLICK_MAX, min(LAUF_BLICK_MAX, LAUF_BLICK * float(wz))), 0.0)
             return MITTE_GRAD_S
         if gesicht is not None:
             self.blick, self.naechster_blick = None, None
@@ -356,7 +392,7 @@ class Hals:
                 self.gesicht_bild = bild
                 self._richtung_lernen(gesicht, jetzt)
                 h, n, g, r = folge_ziel(tuple(self.ist[k] for k in G.HALS), gesicht)
-                if NUR_GIER_NICK: h, r = self.ziel[0], self.ziel[3]
+                if NUR_GIER_NICK: h, r = self.hals_grund(), self.ziel[3]
                 self.ziel_setzen(h, n, g, r)
                 self._drehen_pruefen(g)
                 weg = max(abs(z - self.ist[k]) for k, z in zip(G.HALS, self.ziel))
@@ -368,7 +404,7 @@ class Hals:
             return TEMPO_GRAD_S                        # eben noch jemand da: kurz stehen bleiben
         if not umschauen:
             self.blick, self.naechster_blick = None, None
-            self.ziel_setzen(0.0, 0.0, 0.0, 0.0)
+            self._mitte()
             return MITTE_GRAD_S
         return self._umschauen(jetzt)
 
@@ -376,19 +412,19 @@ class Hals:
         """Niemand zu sehen: zur Grundhaltung, nach UMSCHAUEN_NACH ab und zu ein Blick in den Raum. → Tempo."""
         seit = jetzt - (self.gesicht_t if self.gesicht_t is not None else self.start_t)
         if self.blick is not None:
-            if jetzt < self.blick[1]: self.ziel_setzen(*self.blick[0]); return UMSCHAUEN_GRAD_S
+            if jetzt < self.blick[1]: self._mitte(self.blick[0][1], self.blick[0][2]); return UMSCHAUEN_GRAD_S
             self.blick = None
             self.naechster_blick = jetzt + self.zufall.uniform(*UMSCHAUEN_PAUSE)
-            if self.zufall.random() < 0.5: self.ziel_setzen(0.0, 0.0, 0.0, 0.0); return UMSCHAUEN_GRAD_S   # zurück zur Mitte
+            if self.zufall.random() < 0.5: self._mitte(); return UMSCHAUEN_GRAD_S   # zurück zur Mitte
             self.naechster_blick = jetzt                                                                     # oder gleich weiter
         if seit < UMSCHAUEN_NACH:
-            self.ziel_setzen(0.0, 0.0, 0.0, 0.0); return MITTE_GRAD_S
+            self._mitte(); return MITTE_GRAD_S
         if self.naechster_blick is None: self.naechster_blick = jetzt
         if jetzt >= self.naechster_blick:
             gier = self.zufall.uniform(*UMSCHAUEN_GIER) * self.zufall.choice((-1, 1))
             nick = self.zufall.uniform(*UMSCHAUEN_NICK)
             self.blick = ((0.0, nick, gier, 0.0), jetzt + self.zufall.uniform(*UMSCHAUEN_HALTEN) + abs(gier) / UMSCHAUEN_GRAD_S)
-            self.ziel_setzen(*self.blick[0])
+            self._mitte(self.blick[0][1], self.blick[0][2])
         return UMSCHAUEN_GRAD_S
 
     def geste(self, art):
@@ -409,7 +445,7 @@ class Hals:
         """Laufende Geste abbrechen: der Kopf fährt mit Rampe in die Grundhaltung (beim Gehen in den Laufblick)."""
         if self.ablauf is not None or self.geste_l is not None:
             self.ablauf, self.geste_l = None, None
-            self.ziel_setzen(0.0, 0.0, 0.0, 0.0)
+            self._mitte()
 
     def ablauf_laeuft(self):
         return self.ablauf is not None or self.geste_l is not None

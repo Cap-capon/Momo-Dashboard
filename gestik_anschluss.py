@@ -63,6 +63,12 @@ def einrichten(koerper, wach=lambda: True, ereignis=None, werkzeuge_fern=None, c
             momo_blick.rueckenmark_mithoeren()
         except Exception as e: print("  Gesten: Rückenmark-Leitung nicht gestartet:", repr(e)[:100], flush=True)
     lz = GD.Laufzustand(zustand, uhr=uhr)
+    try:                                             # Schalter „Im Ständer“, übersteht den Neustart
+        import einstellungen
+        GD.IM_STAENDER[0] = bool(einstellungen.wert("im_staender", False))
+        einstellungen.HAKEN["im_staender"] = lambda v: GD.IM_STAENDER.__setitem__(0, bool(v))
+        if GD.IM_STAENDER[0]: print("  Gesten: Schalter „Im Ständer“ an (Arme auch bei stromlosen Beinen)", flush=True)
+    except Exception as e: print("  Gesten: Ständer-Schalter nicht gelesen:", repr(e)[:80], flush=True)
     import bewegung_werkstatt as BW
     lauf = BW._W[0].lauf if BW._W else None        # ohne Leitung zum Rückenmark: None
     if lauf:
@@ -83,10 +89,14 @@ def einrichten(koerper, wach=lambda: True, ereignis=None, werkzeuge_fern=None, c
         print(s, flush=True); _ereignis("info", s.strip())
 
     d = GD.Dirigent(hals=hals, arme=arme, antennen=ant, gesicht=gesicht, laeuft=lz, notaus=lz.notaus, kopf_halt=lz.kopf_halt, steht=lz.steht,
-                    wach=wach, anhalten=lauf.anhalten if lauf else None, melden=melden, uhr=uhr)
+                    wach=wach, anhalten=lauf.anhalten if lauf else None, melden=melden, uhr=uhr,
+                    lauf_art=(lambda: lauf.art) if lauf else (lambda: None))
     DIRIGENT[0] = d
     if werkzeuge_fern is not None and not any(w["function"]["name"] == "geste" for w in werkzeuge_fern):
         werkzeuge_fern.append(GD.gehirn_werkzeug(d.namen()))
+    if werkzeuge_fern is not None and not any(w["function"]["name"] == "bewegen" for w in werkzeuge_fern):
+        import gelenk_bewegen
+        werkzeuge_fern.append(gelenk_bewegen.werkzeug())       # einzelne Gelenke
     if controller is not None: controller.GESTIK = _controller
     if blick is not None: blick.GESTIK = d
     teile = [n for n, x in (("Kopf", hals), ("Arme", arme if (arme and arme.an) else None), ("Antennen", ant)) if x is not None]
@@ -110,6 +120,28 @@ def sprache(momo, text, t_ende=None):
     d = DIRIGENT[0]
     if d is None: return False
     tanz_aus = tanz_aus_bitte(text, d)
+    try:                                               # einzelne Gelenke
+        import gelenk_bewegen as B
+        w_ = None if tanz_aus else B.aus_text(text)
+    except Exception as e: w_ = None; print("  Gelenke:", repr(e)[:80], flush=True)
+    try: bein_ = None if tanz_aus else B.bein_aus_text(text)
+    except Exception: bein_ = None
+    if bein_:                                          # Beingelenk nur über „wackeln“ des Rückenmarks
+        ok, grund = bein_wackeln(bein_)
+        _ereignis("werkzeug", f"Bein {bein_}" + ("" if ok else f": {grund}"))
+        momo.aktiv = time.monotonic()
+        satz = f"Okay, ich bewege {grund} ein bisschen." if ok else grund.rstrip(".") + "."
+        try: momo.sprechen(satz, auftakt="neugierig" if ok else "verlegen", mensch=text, t_ende=t_ende, woertlich=True)
+        except Exception as e: print("  Bein: Antwort nicht gesprochen:", repr(e)[:80], flush=True)
+        return True
+    if w_:
+        ok, grund = d.bewegung(B.geste(w_), "sprache")
+        _ereignis("werkzeug", "Gelenke bewegen" + ("" if ok else f": {grund}"))
+        momo.aktiv = time.monotonic()
+        if not ok:
+            try: momo.sprechen(grund.rstrip(".") + ".", auftakt="verlegen", mensch=text, t_ende=t_ende, woertlich=True)
+            except Exception as e: print("  Gelenke: Antwort nicht gesprochen:", repr(e)[:80], flush=True)
+        return True
     name = "Ruhe" if tanz_aus else GD.befehl_aus_text(text)
     if not name: return False
     if tanz_aus:                                       # immer: Tanz-Abschnitt endet, er tanzt TANZ_RUHE_S nicht von selbst weiter
@@ -134,6 +166,45 @@ def sprache(momo, text, t_ende=None):
     return True
 
 
+def bein_wackeln(n, uhr=time.monotonic):
+    """Ein Beingelenk ein Stück hin und zurück über das Rückenmark (op wackeln). Nur auf Zuruf. → (ok, Grund/Name)."""
+    import gelenk_bewegen as B, sys as _s
+    try:
+        import rueckenmark_leitung as RL
+        z = RL.ZUSTAND
+    except Exception: z = None
+    bw_ = _s.modules.get("bewegung_werkstatt")
+    lauf = bw_._W[0].lauf if bw_ is not None and getattr(bw_, "_W", None) else None
+    try:
+        import koerpergefuehl as K
+        werk = K.werkstatt_laufend()
+    except Exception: werk = None
+    ok, grund = B.bein_pruefen(n, z, uhr(), bool(GD.IM_STAENDER[0]), getattr(lauf, "art", None), werk)
+    if not ok: print(f"  Bein {n} nicht bewegt: {grund}", flush=True); return False, grund
+    if lauf is None or getattr(lauf, "leitung", None) is None: return False, "Keine Leitung zum Rückenmark"
+    lauf.leitung.senden({"t": "werkstatt", "op": "wackeln", "gelenk": n, "grad": B.BEIN_GRAD, "tempo_grad_s": B.BEIN_TEMPO_GRAD_S})
+    print(f"  Bein: {n} wackelt ({B.BEIN_GRAD:g}°, {B.BEIN_TEMPO_GRAD_S:g} °/s, auf Zuruf)", flush=True)
+    return True, grund
+
+
+def bewegen_gehirn(momo, args):
+    """Werkzeug „bewegen“ des Gehirns: einzelne Gelenke (gelenk_bewegen). → "ok" oder ehrlicher Grund fürs Modell."""
+    import gelenk_bewegen as B
+    d = DIRIGENT[0]
+    if d is None: return "NICHT gemacht: Kopf und Arme sind nicht verbunden. Sag das ehrlich."
+    w = (args or {}).get("gelenke") or {}
+    if not isinstance(w, dict): return "NICHT gemacht: gelenke muss {gelenk: Grad} sein."
+    sauber, fehler = B.wunsch_pruefen(w)
+    g = B.geste(sauber, (args or {}).get("halten_s"))
+    if g is None: return "NICHT gemacht: " + ("; ".join(fehler) or "kein Gelenk angegeben") + ". Sag ehrlich, dass du es nicht machst."
+    ok, grund = d.bewegung(g, "gehirn")
+    _ereignis("werkzeug", "Gelenke bewegen" + ("" if ok else f": {grund}"))
+    if not ok:
+        print(f"  Gelenke (Gehirn) nicht bewegt: {grund}", flush=True)
+        return f"NICHT gemacht: {grund}. Sag ehrlich, dass du es gerade nicht machst und warum. Behaupte nie, du tust es."
+    return "ok" + (f" (nicht verstanden: {'; '.join(fehler)})" if fehler else "") + f", fährt hin, hält {g['dauer']:.0f} s insgesamt, dann Grundstellung"
+
+
 VORMERKEN_S = 8.0                  # so lange wartet eine Geste des Gehirns auf den ersten Ton, danach verfällt sie
 
 
@@ -146,7 +217,10 @@ def gehirn(momo, args):
     if name != "Ruhe" and name not in d.gesten: return f"Die Geste {name} gibt es nicht."
     ok, grund = d.pruefen(name, "gehirn")
     if not ok:
-        _ereignis("werkzeug", f"Geste {name} (Gehirn): {grund}"); return grund
+        _ereignis("werkzeug", f"Geste {name} (Gehirn): {grund}")
+        print(f"  Geste {name} (Gehirn) nicht gemacht: {grund}", flush=True)
+        # am Gerät: „Hebe deinen rechten Arm“ → Geste abgelehnt, Momo sagte trotzdem „Ich hebe ihn jetzt“. Darum deutlich:
+        return f"NICHT gemacht: {grund}. Sag ehrlich, dass du es gerade nicht machst und warum. Behaupte nie, du tust es."
     _ereignis("werkzeug", f"Geste {name} (Gehirn)")
     spricht = getattr(momo, "in_antwort", False) and getattr(momo, "stimme", None) is not None
     if spricht and getattr(momo, "t_ton", None) is None:
@@ -160,7 +234,8 @@ def gehirn(momo, args):
         t_ = threading.Timer(VORMERKEN_S / 2, spaet); t_.daemon = True; t_.start()
         return "ok"
     ok, grund = d.befehl(name, "gehirn", gesicht=not spricht)
-    return "ok" if ok else grund
+    if not ok: print(f"  Geste {name} (Gehirn) nicht gemacht: {grund}", flush=True)
+    return "ok" if ok else f"NICHT gemacht: {grund}. Sag ehrlich, dass du es gerade nicht machst und warum. Behaupte nie, du tust es."
 
 
 def auftakt(momo):
@@ -206,6 +281,16 @@ def dashboard_aktion(aktion, daten):
     if d is None: return {"ok": False, "grund": "Gesten sind gerade nicht da (Kopf, Arme und Antennen nicht verbunden)."}
     if aktion == "ruhe":
         ok, grund = d.befehl("Ruhe", "dashboard"); return {"ok": ok, "grund": grund}
+    if aktion == "staender":                           # Schalter „Im Ständer“: speichern (übersteht Neustart), HAKEN setzt ihn sofort
+        import einstellungen, bewegung_werkstatt as BW
+        an = bool((daten or {}).get("an"))
+        if BW._W:                                      # derselbe Schalter wie „Im Ständer / Auf dem Boden“ auf der Seite Bewegung
+            r = BW._W[0].a_ort({"ort": "staender" if an else "boden"})
+            if not r["ok"]: return {"ok": False, "grund": r["fehler"]}
+        f = einstellungen.setzen({"im_staender": an})
+        if f: return {"ok": False, "grund": f}
+        GD.IM_STAENDER[0] = an
+        return {"ok": True, "grund": "Im Ständer: an. Arme gehen jetzt auch bei stromlosen Beinen." if an else "Im Ständer: aus. Arme gehen nur, wenn Momo steht."}
     if aktion == "ausloesen":
         name = str((daten or {}).get("name", "") or "")[:60]
         if name not in d.gesten: return {"ok": False, "grund": "Diese Geste gibt es nicht."}

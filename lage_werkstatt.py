@@ -131,6 +131,7 @@ class LageWerkstatt:
         self.sperre = threading.Lock()
         self.lage, self.lage_t, self.letzte, self.meldungen = None, None, {}, []
         self.sammeln, self.messung, self.vorschlag, self.neu = None, {}, None, False      # neu: „Alles neu messen“ gedrückt
+        self.null_proben = None       # Nullabgleich: Liste, solange gemessen wird
         self.gefragt_t = time.monotonic(); self.einbau = self._einbau_lesen()
 
     # ------------------------------------------------------------------ Dateien und Meldungen
@@ -224,6 +225,7 @@ class LageWerkstatt:
             if m.get("werte") and m["werte"] != (self.kopie() or {}).get("werte"): self._kopie_schreiben(m["werte"], m.get("achsen"))
             if self.einbau and not self.messung and not self.sammeln and not self.neu and m.get("achsen") == self.einbau["achsen"]:
                 self.messung = {s: dict(w) for s, w in self.einbau["messung"].items()}; self._auswerten(merken=False)
+            if self.null_proben is not None and m.get("acc_roh") and None not in m["acc_roh"]: self.null_proben.append(m["acc_roh"])
             s = self.sammeln
             if s and m.get("acc") and None not in m["acc"]:
                 s["proben"].append(m["acc"])
@@ -271,6 +273,7 @@ class LageWerkstatt:
                 "euler": l.get("euler") if frisch else None, "neigung": neigung(l.get("acc")) if frisch else None,
                 "kalib": kalib_text(l.get("kalib")) if frisch else None, "achsen": (l or {}).get("achsen"),
                 "einbau_fest": bool(l and "bno055_achsen" in (l.get("eigene") or ())), "datei": (l or {}).get("datei"), "datei_stand": (l or {}).get("datei_stand"),
+                "null_geht": bool(l and "null" in l), "null": neigung([x * 9.81 for x in l["null"]]) if l and l.get("null") else None,
                 "kopie": self.kopie(), "fuesse": z.get("feet"), "modus": z.get("mode"),
                 "messung": self.messung, "einbau_stand": self.einbau["stand"] if self.einbau and self.vorschlag and self.vorschlag.get("stimmt") else None, "sammeln": self.sammeln["schritt"] if self.sammeln else None,
                 "vorschlag": self.vorschlag, "meldungen": self.meldungen[-8:]}
@@ -313,6 +316,27 @@ class LageWerkstatt:
 
     def a_neu_messen(self, d):
         with self.sperre: self.messung, self.vorschlag, self.sammeln, self.neu = {}, None, None, True
+        return {"ok": True}
+
+    def a_null(self, d):
+        """Auf 0 stellen: der Rumpf ist gerade, die jetzt gemessene Neigung gilt ab sofort als 0. {"aus": true} nimmt es zurück."""
+        if self.leitung is None or self.art != "einrichten": return {"ok": False, "fehler": "Erst „Einrichten“ starten (Servos stromlos)."}
+        if "null" not in (self.lage or {}): return {"ok": False, "fehler": "Das Rückenmark im Pi ist dafür zu alt. Bitte erst den Pi aktualisieren."}
+        if d.get("aus") is True:
+            _, f = self._befehl({"t": "werkstatt", "op": "lage_null", "aus": True})
+            if not f: self._melden("Nullabgleich zurückgenommen")
+            return {"ok": False, "fehler": f} if f else {"ok": True}
+        with self.sperre: proben = self.null_proben = []
+        ende = time.time() + 5.0
+        while len(proben) < PROBEN and time.time() < ende: time.sleep(0.05)
+        with self.sperre: self.null_proben = None
+        if len(proben) < PROBEN: return {"ok": False, "fehler": "Der Sensor liefert gerade keine Werte. Bitte noch einmal versuchen."}
+        acc, streu = mittel(proben)
+        if streu > RUHIG_STD: return {"ok": False, "fehler": "Momo hat gewackelt. Bitte still stehen lassen und noch einmal drücken."}
+        _, f = self._befehl({"t": "werkstatt", "op": "lage_null", "acc": [round(x, 4) for x in acc]})
+        if f: return {"ok": False, "fehler": f}
+        n = neigung(acc)
+        self._melden(f"Auf 0 gestellt, ausgeglichen: vorn {n['vorn']}°, links {n['links']}°")
         return {"ok": True}
 
     def a_achsen_uebernehmen(self, d):

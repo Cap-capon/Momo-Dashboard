@@ -67,11 +67,25 @@ details summary{cursor:pointer;font-weight:600}table{border-collapse:collapse;fo
     <div class="wert"><div class="leise">zur Seite</div><div class="gross" id="w_seite">–</div></div>
    </div>
    <p class="leise" id="w_satz">Steht Momo gerade, sind beide Werte nahe 0°.</p>
+ <p id="zum_null" hidden>Steht Momo in Wirklichkeit gerade? <a href="#null">Dann hier auf 0 stellen</a></p>
  <p id="zum_einbau" hidden>Sitzt Momo in Wirklichkeit gerade? Dann fehlt die Einbaulage. <a href="#einbau">Hier in fünf Lagen messen</a></p>
    <div class="stufen" id="stufen"></div>
    <p class="meld" id="m_datei"></p>
   </div>
  </div>
+</section>
+
+<section class="karte">
+ <h2 id="null">Auf 0 stellen</h2>
+ <p class="leise">Der Sensor sitzt nie ganz genau gerade im Rumpf. Das gleichst du hier aus.</p>
+ <ol class="anleitung">
+  <li>Momo in den Ständer stellen.</li>
+  <li>Eine Wasserwaage oder das Handy flach oben auf den Rumpf legen und Momo ausrichten, bis beide Richtungen 0° zeigen.</li>
+  <li>Loslassen und „Auf 0 stellen“ drücken. Die Messung dauert 2 Sekunden.</li>
+ </ol>
+ <div class="ok-box" id="null_stand" hidden></div>
+ <div class="knoepfe"><button class="haupt" id="b_null">Auf 0 stellen</button><button id="b_null_aus" hidden>Abgleich zurücknehmen</button></div>
+ <p class="meld" id="m_null"></p>
 </section>
 
 <section class="karte">
@@ -81,7 +95,7 @@ details summary{cursor:pointer;font-weight:600}table{border-collapse:collapse;fo
  <ol class="anleitung" id="anleitung">
   <li data-k="1"><b>Kreisel:</b> Momo 3 Sekunden ganz still hinlegen.</li>
   <li data-k="2"><b>Beschleunigung:</b> langsam in sechs Lagen bringen und je 3 Sekunden still halten: aufrecht, kopfüber, auf dem Bauch, auf dem Rücken, auf der linken und auf der rechten Seite. Eine weiche Unterlage hilft.</li>
-  <li data-k="3"><b>Kompass (freiwillig):</b> Momo in der Luft langsam eine liegende Acht fahren lassen, weg von Lautsprechern und Metall. Er braucht ihn weder zum Laufen noch, um einen Sturz zu erkennen. Kompass und System dürfen auf 0 stehen.</li>
+  <li data-k="3"><b>Kompass (freiwillig):</b> Momo in der Luft langsam eine liegende Acht fahren lassen, weg von Lautsprechern und Metall. Er braucht ihn weder zum Laufen noch, um einen Sturz zu erkennen. Der Kompass darf auf 0 stehen.</li>
  </ol>
  <div class="knoepfe"><button class="haupt" id="b_kal_speichern" disabled>Kalibrierung speichern</button><button id="b_kal_zurueck" disabled>Gespeicherte zurückspielen</button></div>
  <p class="meld" id="m_kal"></p></details>
@@ -143,16 +157,26 @@ $('#b_einrichten').onclick=einrichten;
 $('#b_ende').onclick=async()=>{await post('anschauen');neuMessen=false;holen();};
 $('#b_kal_speichern').onclick=async()=>{$('#m_kal').textContent='Speichere …';const r=await post('kalib_speichern');$('#m_kal').textContent=r.ok?'Gespeichert auf dem Pi, Kopie auf dem Jetson.':r.fehler;holen();};
 $('#b_kal_zurueck').onclick=async()=>{if(!confirm('Gespeicherte Kalibrierung vom Jetson in den Sensor schreiben?'))return;const r=await post('kalib_zurueck');$('#m_kal').textContent=r.ok?'Zurückgespielt.':r.fehler;holen();};
-const grad=(x,plus,minus)=>x==null?'–':(Math.abs(x)<1?'0°':`${Math.abs(Math.round(x))}° ${x>0?plus:minus}`);
+async function nullen(d){const vorher=Z&&Z.art==='einrichten';if(!vorher&&!await einrichten())return;
+ $('#b_null').disabled=$('#b_null_aus').disabled=true;$('#m_null').textContent=d.aus?'Nehme zurück …':'Messe … nicht anfassen';
+ let r;try{r=await post('null',d);}catch(e){r={ok:false,fehler:'Keine Verbindung zum Dashboard.'};}
+ if(!vorher)await post('anschauen').catch(()=>{});
+ $('#b_null').disabled=$('#b_null_aus').disabled=false;$('#m_null').textContent=r.ok?(d.aus?'Zurückgenommen.':'Fertig. Das gilt auch nach einem Neustart.'):r.fehler;holen();}
+$('#b_null').onclick=()=>nullen({});$('#b_null_aus').onclick=()=>nullen({aus:true});
+const grad=(x,plus,minus)=>{if(x==null)return '–';const t=Math.abs(x).toFixed(1).replace('.',',');return t==='0,0'?'0,0°':`${t}° ${x>0?plus:minus}`;};
 function zeichnen(){if(!Z)return;const ein=Z.art==='einrichten', da=!!Z.art;
  $('#chip').textContent=!Z.verbunden?'verbinde …':ein?'Einrichten · Servos stromlos':'live';$('#chip').className='chip'+(ein?' warn':da?' an':'');
  $('#h_einrichten').hidden=!ein;$('#b_ende').hidden=!ein;$('#b_einrichten').hidden=ein;
  const n=Z.neigung;if(n){ziel={vorn:n.vorn,links:n.links};if(M3)M3.lage(n.vorn,n.links);}
  $('#w_vorn').textContent=n?grad(n.vorn,'vor','zurück'):'–';$('#w_seite').textContent=n?grad(n.links,'links','rechts'):'–';
  $('#w_satz').textContent=Z.fehler?Z.fehler.replace(/^RuntimeError: /,''):!da?'Verbinde mit dem Sensor …':!n?'Warte auf den Sensor …':(Math.abs(n.vorn)<3&&Math.abs(n.links)<3?'Momo steht gerade.':'Steht Momo gerade, sind beide Werte nahe 0°.');
+ $('#zum_null').hidden=!(n&&Math.max(Math.abs(n.vorn),Math.abs(n.links))>=1.5&&Math.max(Math.abs(n.vorn),Math.abs(n.links))<=10);
+ $('#null_stand').hidden=$('#b_null_aus').hidden=!Z.null;
+ if(Z.null)$('#null_stand').textContent=`Ausgeglichen: ${grad(Z.null.vorn,'vor','zurück')} und ${grad(Z.null.links,'links','rechts')}.`;
  $('#zum_einbau').hidden=!(n&&(Math.abs(n.vorn)>45||Math.abs(n.links)>45)&&!Z.einbau_fest&&!(Z.vorschlag&&Z.vorschlag.stimmt));
  if(!n){ziel={vorn:0,links:0};if(M3)M3.lage(0,0);}      /* ohne Messwert keine alte Schräglage stehen lassen */
- const k=Z.kalib;$('#stufen').innerHTML=k?k.map(s=>`<div class="stufe${s.fertig?' fertig':''}"><span>${esc(s.name)}</span><span class="bahn"><i style="width:${s.wert/3*100}%"></i></span><span class="zahl">${s.wert}/3</span></div>`).join(''):'';
+ const k=Z.kalib;      /* „System“ ist nur die Gesamtnote des Chips samt Kompass: Momo nutzt sie nicht */
+ $('#stufen').innerHTML=k?k.filter(s=>s.name!=='System').map(s=>`<div class="stufe${s.fertig?' fertig':''}"><span>${esc(s.name)}${s.name==='Kompass'?' (nicht nötig)':''}</span><span class="bahn"><i style="width:${s.wert/3*100}%"></i></span><span class="zahl">${s.wert}/3</span></div>`).join(''):'';
  document.querySelectorAll('#anleitung li').forEach(li=>li.classList.toggle('fertig',!!(k&&k[+li.dataset.k]&&k[+li.dataset.k].fertig)));
  const alle=!!(k&&k.slice(1,3).every(s=>s.fertig));      /* Kreisel und Beschleunigung; den Kompass braucht Momo nicht */
  $('#b_kal_speichern').disabled=!(ein&&alle);$('#b_kal_zurueck').disabled=!(ein&&Z.kopie);

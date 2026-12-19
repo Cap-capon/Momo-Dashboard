@@ -109,7 +109,8 @@ class Chip:
 
 class Imu:
     def __init__(self, chip): self.imu = chip
-    def get_data(self): return {"accelero": self.imu.acc(), "gyro": [0.0, 0.0, 0.0]}
+    null = None
+    def get_data(self): return {"accelero": R.L.drehen(self.null, self.imu.acc()), "accelero_roh": self.imu.acc(), "gyro": [0.0, 0.0, 0.0]}
 
 
 class Leitung:
@@ -186,6 +187,19 @@ def ganzer_weg():
         warte(lambda: (w.zustand()["messung"].get(schritt) or {}).get("ruhig"))
     v = w.zustand()["vorschlag"]
     check("Probe danach: Einbaulage stimmt", v and v["ok"] and v["stimmt"], v)
+    chip.haltung = (3.7, 2.5)
+    check("schiefer Sensor im Ständer zeigt 3,7° und 2,5°", warte(lambda: abs(w.zustand()["neigung"]["vorn"] - 3.7) < 0.1), w.zustand()["neigung"])
+    r = w.aktion("null", {})
+    check("Auf 0 stellen: danach steht 0/0 da", r["ok"] and warte(lambda: w.zustand()["neigung"] == {"vorn": 0.0, "links": 0.0}), (r, w.zustand()["neigung"]))
+    check("die Seite nennt, was ausgeglichen ist", abs(w.zustand()["null"]["vorn"] - 3.7) < 0.1 and abs(w.zustand()["null"]["links"] - 2.5) < 0.1, w.zustand()["null"])
+    check("zweimal drücken verdoppelt nichts", w.aktion("null", {})["ok"] and abs(hw.k["lage_null"][0] + 0.0645) < 0.001, hw.k["lage_null"])
+    chip.haltung = (25, 0); r = w.aktion("null", {})
+    check("viel zu schief: abgelehnt, alter Abgleich bleibt", not r["ok"] and "zu schief" in r["fehler"] and abs(hw.k["lage_null"][0] + 0.0645) < 0.001, r)
+    chip.haltung = (3.7, 2.5)
+    check("zurücknehmen zeigt wieder den rohen Wert", w.aktion("null", {"aus": True})["ok"] and warte(lambda: w.zustand()["null"] is None and abs(w.zustand()["neigung"]["vorn"] - 3.7) < 0.1), w.zustand())
+    w.aktion("anschauen", {}); check("nur beim Einrichten", "Einrichten" in w.aktion("null", {})["fehler"]); w.aktion("einrichten", {})
+    alt = LW.LageWerkstatt(lambda: lt, ordner=tmp); alt.leitung, alt.art, alt.lage = lt, "einrichten", {"ok": True, "acc": [0, 0, 9.8]}
+    check("altes Rückenmark: klare Ansage", "erst den Pi aktualisieren" in alt.aktion("null", {})["fehler"])
     check("beenden", w.aktion("beenden", {})["ok"] and w.zustand()["art"] is None)
 
 
@@ -242,6 +256,23 @@ def bewegung():
     r = w.aktion("speichern", {"werte": {"herzschlag_s": {"vorgabe": True}}})
     f = {x["name"]: x for x in w.zustand()["felder"]}
     check("Vorgabe zurück", r["ok"] and not f["herzschlag_s"]["eigen"] and f["herzschlag_s"]["wert"] == 0.5 and f["hochgehoben_halt"]["eigen"], f["herzschlag_s"])
+    print("Schutzschalter gelten sofort, er bleibt stehen (18.12.2026)")
+    import einstellungen
+    einstellungen.DATEI, alt = os.path.join(tmp, "einstellungen.json"), einstellungen.DATEI
+    lt.modus, n = "stand", lt.neustarts; w.zustand_rm = {"mode": "stand"}
+    r = w.aktion("speichern", {"werte": {"laufen_frei": True}})
+    check("Laufen erlauben im Stehen: gilt sofort, kein Neustart, nicht stromlos", r["ok"] and r.get("sofort") and hw.k["laufen_frei"] is True and lt.neustarts == n and lt.modus == "stand", r)
+    r = w.aktion("ort", {"ort": "staender"}); z = w.zustand()
+    check("Im Ständer: Hochheben hält nicht an, Arme frei, steht weiter", r["ok"] and z["ort"] == "staender" and hw.k["hochgehoben_halt"] is False and einstellungen.wert("im_staender") is True and lt.modus == "stand", (r, z["ort"]))
+    r = w.aktion("ort", {"ort": "boden"}); z = w.zustand()
+    check("Auf dem Boden: umgekehrt, ebenfalls ohne Neustart", r["ok"] and z["ort"] == "boden" and hw.k["hochgehoben_halt"] is True and einstellungen.wert("im_staender") is False and lt.neustarts == n, (r, z["ort"]))
+    r = w.aktion("speichern", {"werte": {"mitschrift": True}}); f = {x["name"]: x for x in w.zustand()["felder"]}["mitschrift"]
+    check("Läufe mitschreiben: ab Werk aus, gilt sofort, ohne Neustart", f["vorgabe"] is False and r.get("sofort") and hw.k["mitschrift"] is True and lt.neustarts == n, (r, f))
+    lt.modus = "walk"; r = w.aktion("ort", {"ort": "staender"})
+    check("beim Laufen abgelehnt, nichts halb umgestellt", not r["ok"] and einstellungen.wert("im_staender") is False and hw.k["hochgehoben_halt"] is True, r)
+    R.E.SOFORT, sofort = (), R.E.SOFORT; lt.modus = "stand"; r = w.aktion("ort", {"ort": "staender"})
+    check("altes Rückenmark, Beine an: abgelehnt statt stromlos", not r["ok"] and "zu alt" in r["fehler"] and lt.modus == "stand", r)
+    R.E.SOFORT = sofort; einstellungen.DATEI = alt
 
 
 

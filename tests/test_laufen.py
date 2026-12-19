@@ -6,7 +6,7 @@ Aufruf (Ordner 09_code/inbetriebnahme):  python3 tests/test_laufen.py
 import os as _os, sys as _sys
 if not _os.path.isdir(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", "rueckenmark")):
     print("übersprungen: braucht Momo-Spine als Ordner „rueckenmark“ daneben (README, Installation)"); _sys.exit(0)
-import json, time, math, os, sys, types
+import contextlib, io, json, time, math, os, sys, tempfile, types
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 IB = os.path.dirname(HIER)
@@ -14,6 +14,8 @@ RM = os.path.normpath(os.path.join(IB, "..", "rueckenmark"))
 sys.path[:0] = [IB, RM]
 sys.modules.setdefault("serial", types.SimpleNamespace(Serial=None, SerialException=Exception))
 
+import einstellungen                  # noqa: E402
+einstellungen.DATEI = os.path.join(tempfile.mkdtemp(), "einstellungen.json")
 import controller as C                # noqa: E402
 import gesten_dirigent as GD          # noqa: E402
 import laufsteuerung as LS            # noqa: E402
@@ -34,7 +36,7 @@ class Welt:
 
     def __init__(self, laufen_frei=True, hals=None):
         self.t, self.raus, self.Z, self.funk, self.lage, self.stop, self.pi_stumm = 100.0, [], {}, True, (0, 0, 0), False, False
-        self.fw = R.FW
+        self.fw, self.fuesse = R.FW, [1, 1]
         self.k = dict(dict(R.lade_konfig(os.path.join(RM, "rueckenmark.json")), policy_nur_stehen=False), laufen_frei=laufen_frei)
         self.st = R.Steuerung(self.k)
         self.trimm = lenk_trimm.LenkTrimm("/gibt/es/nicht")
@@ -59,14 +61,14 @@ class Welt:
         for _ in range(round(s / 0.01)):
             self.t += 0.01; self.n += 1
             if self.n % 2 == 0:
-                modus, ev = self.st.schritt(self.t, self.stop, self.lage, 80, True)
+                modus, ev = self.st.schritt(self.t, self.stop, self.lage, 80, True, fuesse=self.fuesse)
                 self.modi.append(modus)
                 if not self.pi_stumm:
                     for a in self.lt.abos:
                         for e in ev: a.put_nowait(e)
             if self.n % 5 == 0:
                 if not self.pi_stumm:
-                    self.Z.update(mode=self.st.modus, stop=self.st.stop_aktiv, fall=self.st.sturz, _t=self.t)
+                    self.Z.update(feet=list(self.fuesse), mode=self.st.modus, stop=self.st.stop_aktiv, fall=self.st.sturz, _t=self.t)
                 self.ls.schritt()
 
     def bremszeit(self):
@@ -142,6 +144,69 @@ def main():
     w = Welt(laufen_frei=False); w.funk = False; w.ls.einschalten(nur_stehen=True); w.lauf(3); w.modi.clear()
     w.ls.balancieren(); w.lauf(2)
     check("Laufen nicht freigegeben: bleibt in der Stehpose, Grund wird gemeldet", "walk" not in w.modi and w.ls.art == "bereit" and "laufen_frei" in (w.ls.meldung or ""), w.ls.zustand())
+
+    print("Scharf: Momo sagt es, und er sagt, welche Taste fehlt (18.12.2026)")
+    art = lambda w: (w.ls.ansage_holen() or (None, ""))[0]
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(1)
+    check("hingestellt: sagt, dass die Beine Strom haben", art(w) == "beine")
+    check("jede Ansage nur einmal", w.ls.ansage_holen() is None)
+    w.knueppel(-1); w.lauf(1); a = w.ls.ansage_holen()
+    check("Knüppel ohne Menü: nennt die Menü-Taste, bewegt nichts", a and a[0] == "hinweis" and "Menü-Taste" in a[1] and "walk" not in w.modi, a)
+    w.lauf(5); check("nicht dauernd", w.ls.ansage_holen() is None)
+    w.menue(); w.lauf(0.3); check("Knüppel noch ausgelenkt: noch nicht scharf", not w.ls.scharf and w.ls.zustand()["wartet_mitte"])
+    w.knueppel(0); w.lauf(0.2)
+    check("scharf: sagt es und zeigt es", art(w) == "scharf" and w.ls.zustand()["scharf"] is True)
+    w.menue(); w.lauf(0.2); check("Menü noch einmal: sagt, dass Laufen aus ist", art(w) == "aus" and w.st.modus == "stand")
+    w.menue(); w.lauf(0.2); w.menue(); w.ls.schritt()
+    check("schnell hin und her: meldet nie scharf, wenn er es nicht mehr ist", art(w) != "scharf")
+    w = Welt(); w.knueppel(-1); w.lauf(1); a = w.ls.ansage_holen()
+    check("Beine aus und Knüppel bewegt: sagt, dass die Beine aus sind", a and "Beine sind noch aus" in a[1] and w.raus == [], a)
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(1); w.ls.balancieren(); w.lauf(1)
+    check("Balancieren: RB, LB und A gehören dem Balancieren, es läuft weiter", all(w.ls.taste(t) for t in ("RB", "LB", "A")) and w.ls.art == "balancieren")
+    w.menue(); w.lauf(LS.AUSLAUF_S + 0.5)
+    check("Menü beim Balancieren: hält an und ist laufbereit, läuft nicht los", w.ls.art == "bereit" and w.ls.scharf and w.st.modus == "stand", w.ls.zustand())
+    w.knueppel(-1); w.lauf(0.5); check("…dann läuft er mit dem Knüppel", w.st.modus == "walk")
+    w.ls.pause(); w.lauf(3); check("Anhalten im Dashboard: steht, Beine behalten Strom, nicht mehr scharf", w.st.modus == "stand" and w.ls.art == "bereit" and not w.ls.scharf)
+    w = Welt(laufen_frei=False).stehen(); w.lauf(0.2); w.ls.ansage_holen(); w.knueppel(-1); w.lauf(2); a = w.ls.ansage_holen()
+    check("vom Rückenmark angehalten: sagt den Grund in Alltagssprache", a and a[0] == "halt" and "noch nicht erlaubt" in a[1], a)
+    w = Welt(); check("Knopf im Dashboard wie Menü", w.ls.scharf_schalten() is None); w.lauf(3); check("…steht und ist scharf", w.ls.scharf and w.st.modus == "stand")
+    w.ls.scharf_schalten(); w.lauf(0.1); check("…noch einmal: aus", not w.ls.scharf)
+    w.funk = False; check("Knopf ohne Controller: abgelehnt", "Controller" in w.ls.scharf_schalten())
+
+    print("Gesperrte Richtungen (18.12.2026)")
+    for name, kn in (("rückwärts", {"ly": 1}), ("seitwärts", {"lx": 1}), ("drehen", {"rx": -1})):
+        w = Welt().gehen(); w.knueppel(0); w.lauf(2)
+        while w.ls.ansage_holen(): pass
+        w.ls.hinweis_t = -1e9; w.modi.clear(); w.raus.clear(); w.knueppel(**kn); w.lauf(1); a = w.ls.ansage_holen()
+        check(f"nur vorwärts erlaubt, Knüppel {name}: sagt, welcher Schalter fehlt, geht nicht", a and a[0] == "hinweis" and "Alle Richtungen" in a[1]
+              and not any(m.get("vx") or m.get("vy") or m.get("wz") for m in w.raus if m.get("t") == "cmd"), a)
+    w = Welt().gehen(); w.lauf(1)
+    while w.ls.ansage_holen(): pass
+    w.ls.hinweis_t = -1e9; w.knueppel(ly=-1, rx=1); w.lauf(1); check("vorwärts mit etwas Drehung: kein Hinweis, er geht", w.ls.ansage_holen() is None and w.st.modus == "walk")
+    puffer = io.StringIO()
+    with contextlib.redirect_stdout(puffer): w = Welt().gehen(); w.lauf(2)
+    check("Protokoll nennt den Fahrbefehl einmal, mit Vorzeichen", puffer.getvalue().count("Befehl vor +0.05") == 1, puffer.getvalue()[-200:])
+
+    print("Hochgehoben und wieder abgesetzt (18.12.2026)")
+    def hoch(w, s=1.0): w.k["hochgehoben_halt"] = True; w.fuesse = [0, 0]; w.lauf(s)
+    w = Welt().gehen(); hoch(w)
+    check("hochgehoben: hält an", w.st.modus == "stand" and not w.ls.scharf and "Hochgehoben" in w.ls.meldung, w.ls.zustand())
+    w.fuesse = [1, 1]; w.modi.clear(); w.lauf(4)
+    check("abgesetzt mit gehaltenem Knüppel: läuft nicht los", "walk" not in w.modi and not w.ls.scharf, w.ls.zustand())
+    w.knueppel(0); w.lauf(0.2); check("Knüppel losgelassen: wieder scharf, ohne Menü, steht", w.ls.scharf and w.st.modus == "stand" and (w.ls.ansage_holen() or ("",))[0] == "scharf", w.ls.zustand())
+    w.knueppel(-1); w.lauf(0.5); check("…und läuft mit dem Knüppel", w.st.modus == "walk")
+    w = Welt().gehen(); hoch(w); w.knueppel(0)
+    for _ in range(6): w.fuesse = [1, 1]; w.lauf(0.6); w.fuesse = [1, 0]; w.lauf(0.2)
+    check("Füße wackeln noch: nicht scharf", not w.ls.scharf); w.fuesse = [1, 1]; w.lauf(1.2); check("…ruhig am Boden: scharf", w.ls.scharf)
+    w = Welt().gehen(); hoch(w, 35); w.knueppel(0); w.fuesse = [1, 1]; w.lauf(3); check("über 30 s in der Luft: bleibt aus", not w.ls.scharf and "lange" in w.ls.meldung, w.ls.zustand())
+    w = Welt().gehen(); hoch(w); w.knueppel(0); w.ls.pause(); w.fuesse = [1, 1]; w.lauf(3); check("in der Luft angehalten: bleibt aus", not w.ls.scharf)
+    w = Welt().gehen(); hoch(w); w.funk = False; w.lauf(0.2); w.funk = True; w.knueppel(0); w.fuesse = [1, 1]; w.lauf(3); check("Controller war weg: bleibt aus", not w.ls.scharf)
+    w = Welt().gehen(); hoch(w); w.ls.stromlos(); w.fuesse = [1, 1]; w.lauf(3); check("Beine aus in der Luft: bleibt aus", w.st.modus == "torque_off" and w.ls.art == "aus")
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(1); w.ls.balancieren(); w.lauf(1); hoch(w)
+    check("Balancieren: hochgehoben hält an", w.st.modus == "stand" and w.ls.art == "bereit"); w.fuesse = [1, 1]; w.lauf(0.8); check("…nicht sofort beim Aufsetzen", w.ls.art == "bereit")
+    w.lauf(1); check("…und wartet dann in der Stehpose auf den Knopf", w.ls.art == "bereit" and w.st.modus == "stand" and "Balancieren üben" in w.ls.meldung, w.ls.zustand())
+    LS.WEITER_BALANCIEREN = True; w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(1); w.ls.balancieren(); w.lauf(1); hoch(w); w.fuesse = [1, 1]; w.lauf(1.8); LS.WEITER_BALANCIEREN = False
+    check("Mit Schalter: nach 1 s Boden balanciert er weiter", w.ls.art == "balancieren" and w.st.modus == "walk" and w.st.geschw == (0, 0, 0), w.ls.zustand())
 
     print("Laufen und anhalten")
     w = Welt().gehen()
@@ -231,6 +296,37 @@ def main():
     w = Welt().stehen()
     check("höchstens 0,15", w.ls.einstellen(0.2, False) and w.ls.einstellen(True, False) and w.ls.einstellen(0.15, False) is None)
     w = Welt().gehen(); check("Stufe nicht im Laufen ändern", w.ls.einstellen(0.15, True) and w.ls.stufe == 0.05)
+
+    print("Prüfablauf und Servoleitung (18.12.2026)")
+    def ablauf(name):
+        w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(0.5); ab = len(w.raus); f = w.ls.pruefablauf(name); return w, ab, f
+    for name, v in (("A", (0.05, 0, 0)), ("B", (0, 0.04, 0)), ("C", (0, 0, 0.3))):
+        w, ab, f = ablauf(name); w.lauf(27); walk = [(m["vx"], m["vy"], m["wz"]) for m in w.raus[ab:] if m["mode"] == "walk"]
+        folge = [x for i, x in enumerate(walk) if i == 0 or x != walk[i - 1]]
+        check(f"Ablauf {name}: null, hin, null, zurück, null, dann stand", f is None and folge == [(0, 0, 0), v, (0, 0, 0), tuple(-x for x in v), (0, 0, 0)] and 24.8 < len(walk) * 0.05 < 25.4
+              and w.ls.art == "bereit" and w.st.modus == "stand" and not w.ls.scharf, (f, folge, len(walk), w.ls.zustand()))
+    w, _, _ = ablauf("A"); w.lauf(7); w.knueppel(-1); w.lauf(0.2)
+    check("Knüppel bricht ab und fährt nicht", w.ls.art == "auslaufen" and not w.ls.ablauf and w.raus[-1]["vx"] == 0, w.ls.zustand())
+    w.lauf(2.5); check("…danach steht er, nicht scharf", w.ls.art == "bereit" and w.st.modus == "stand" and not w.ls.scharf, w.ls.zustand())
+    w, _, _ = ablauf("A"); w.lauf(7); w.ls.taste("A"); w.lauf(0.1); check("jede Taste bricht ab", w.ls.art == "auslaufen" and not w.ls.ablauf)
+    w, _, _ = ablauf("A"); w.lauf(7); w.ls.pause(); w.lauf(0.1); check("„Anhalten“ bricht ab", w.ls.art == "auslaufen" and not w.ls.ablauf)
+    w, _, _ = ablauf("A"); w.lauf(7); w.stop = True; w.lauf(0.3); w.stop = False; w.lauf(3)
+    check("STOP: steht sofort und geht nicht von selbst weiter", w.ls.art == "bereit" and w.st.modus == "stand" and not w.ls.ablauf, w.ls.zustand())
+    w = Welt(); check("aus dem stromlosen Zustand abgelehnt", w.ls.pruefablauf("A") and w.ls.pruefablauf("X") and w.raus == [])
+    w = Welt().stehen(); w.lauf(0.2); check("scharf am Controller: abgelehnt", w.ls.scharf and bool(w.ls.pruefablauf("A")))
+    w = Welt(); w.ls.einstellen(0.10, True); n = Welt()
+    check("Alle Richtungen überlebt den Neustart, Tempo fängt klein an, nichts geht los", n.ls.alle_richtungen and n.ls.stufe == 0.05 and n.ls.art == "aus" and n.raus == [])
+    w.ls.einstellen(0.05, False); check("…auch ausgeschaltet", not Welt().ls.alle_richtungen)
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.pi_stumm = True; w.lauf(1.5)
+    check("keine Antwort beim Aufstehen: torque_off, nicht nur „aus“", w.ls.art == "aus" and w.st.modus == "torque_off" and w.raus[-1]["mode"] == "torque_off", w.ls.zustand())
+    check("…ohne Verbindung kein Modus", w.ls.zustand()["modus"] is None); w.pi_stumm = False; w.lauf(0.2)
+    check("…wieder da: alte Meldung weg", w.ls.zustand()["meldung"] == "" and w.ls.zustand()["modus"] == "torque_off", w.ls.zustand())
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.Z["bus"] = False; w.lauf(2); art = w.ls.art; w.lauf(4)
+    check("ohne Servoleitung nie „Steht“, nach 5 s stromlos", art == "aufstehen" and w.ls.art == "aus" and w.st.modus == "torque_off" and "Beinservos" in w.ls.meldung, (art, w.ls.zustand()))
+    check("…Hinstellen mit Grund abgelehnt", "Beinservos" in (w.ls.einschalten(nur_stehen=True) or ""))
+    w = Welt(); w.ls.einschalten(nur_stehen=True); w.lauf(0.5); w.ls.ansage_holen(); w.Z["bus"] = False; w.lauf(1); kurz = w.ls.ansage_holen(); w.lauf(2)
+    check("Leitung reißt im Stehen: erst nach 2 s gemeldet, kein torque_off", kurz is None and "Beinservos" in (w.ls.ansage_holen() or ("", ""))[1] and w.st.modus == "stand" and w.ls.zustand()["bus"] is False)
+    check("Klartext nennt den fehlenden Teil", "Beinservos" in LS.klartext("Servo-Bus fehlt: x") and "Lagesensor" in LS.klartext("Lagesensor liefert nichts") and "Laufprogramm" in LS.klartext("Laufpolicy nicht geladen"))
 
     print("Echte Ereignisse des Controllers")
     w = Welt(); gesendet = []

@@ -3,6 +3,7 @@ import json, re, time
 import steuer
 UNSINN = re.compile(r"^\s*$")
 STILLE_ENDE = 0.6
+LETZTE = {}
 
 
 def ports(): return "/dev/gesicht", "/dev/antennen"

@@ -7,7 +7,9 @@ Dashboard. Weg: Jetson → UART → Rückenmark 1.3.0 (`einstellungen`, `einstel
 
 Das Rückenmark prüft jeden Wert gegen seine Grenzen und speichert in momo_einstellungen.json (über rueckenmark.json). Wirksam
 werden sie nach einem Neustart des Rückenmarks, und den gibt es nur bei stromlosen Servos: Speichern schickt deshalb zuerst
-`torque_off`. Nach dem Neustart bleiben die Servos stromlos, bis wieder ein Befehl kommt. laufen_frei steht nicht hier.
+`torque_off`. Nach dem Neustart bleiben die Servos stromlos, bis wieder ein Befehl kommt.
+
+Neustart, er bleibt dabei stehen. „Im Ständer / Auf dem Boden“ (a_ort) stellt alles, was davon abhängt, mit einem Griff.
 
 Der Lenk-Ausgleich (lenk_trimm.py) liegt auf dem Jetson und gilt sofort, ohne Neustart und ohne die Servos stromlos zu machen:
 sonst ließe er sich nicht zwischen zwei Probeläufen einmessen.
@@ -25,16 +27,17 @@ FELDER = [
     ("Tempo", "anfahr_rampe.vx", "Sanft anfahren und bremsen", "Wie schnell sich das Tempo vor/zurück ändern darf. 0 = aus.", "m/s²"),
     ("Tempo", "anfahr_rampe.vy", "Sanft seitwärts", "Dasselbe seitwärts. 0 = aus.", "m/s²"),
     ("Tempo", "anfahr_rampe.wz", "Sanft drehen", "Dasselbe beim Drehen. 0 = aus.", "rad/s²"),
-    ("Sicherheit", "laufen_frei", "Laufen freigeben", "Ab Werk aus. Erst einschalten, wenn Momo im Ständer sicher steht und alle Gelenke eingerichtet sind. Aus: Er steht nur, die Beine machen keine Schritte.", ""),
-    ("Sicherheit", "stop_leitung", "Hindernis-Sensor vorn (STOP-Leitung)", "Meldet der Sensor vorn ein Hindernis, läuft Momo nicht. Ist kein Sensor eingebaut, ausschalten: Sonst kann ein loser Eingang dauernd „Hindernis“ melden.", ""),
-    ("Sicherheit", "hochgehoben_halt", "Hochheben stoppt das Laufen", "Haben beide Füße keinen Boden mehr, hört er auf zu laufen, bis du ihn abstellst und den Knüppel loslässt. Auf dem Prüfstand ausschalten.", ""),
-    ("Sicherheit", "hochgehoben_s", "… nach so langer Zeit ohne Boden", "", "s"),
+    ("Sicherheit", "laufen_frei", "Laufen erlauben", "Für Balancieren und Laufen. Aus: Er steht nur, die Beine machen keine Schritte.", ""),
+    ("Sicherheit", "stop_leitung", "Hindernis-Sensor vorn", "An: Momo hält vor Hindernissen an. Aus, wenn kein Sensor eingebaut ist.", ""),
+    ("Sicherheit", "hochgehoben_halt", "Hochheben stoppt das Laufen", "Haben beide Füße keinen Boden mehr, hält er an. Stehen beide Füße wieder 1 Sekunde auf dem Boden, ist das Laufen wieder an; dafür den Knüppel kurz loslassen. Balancieren startest du neu. Im Ständer ausschalten.", ""),
+    ("Sicherheit", "hochgehoben_s", "Gilt als hochgehoben nach", "So lange müssen beide Füße ohne Boden sein, bis er anhält.", "s"),
     ("Sicherheit", "sturz_grad", "Gilt als gestürzt ab", "Kippt er weiter, werden alle Servos stromlos.", "°"),
     ("Sicherheit", "aufrecht_grad", "Gilt wieder als aufrecht unter", "Muss kleiner sein als der Sturzwinkel.", "°"),
     ("Sicherheit", "sturz_halte_s", "So lange gekippt, bis es ein Sturz ist", "Kürzer reagiert schneller, länger verwechselt einen festen Schritt nicht mit einem Sturz.", "s"),
     ("Sicherheit", "herzschlag_s", "Bleibt stehen, wenn das Gehirn schweigt", "So lange ohne Befehl vom Jetson, dann hört er auf zu laufen.", "s"),
     ("Akku", "akku.warnungen", "Akku-Warnungen bei", "Drei Stufen in Prozent.", "%"),
     ("Akku", "akku.laufen_ab_prozent", "Läuft nur über", "Darunter bleibt er stehen.", "%"),
+    ("Für Fortgeschrittene", "mitschrift", "Läufe mitschreiben", "Hält beim Balancieren und Laufen die letzten 30 Sekunden fest: was Momo misst und was er den Beinen befiehlt. Damit lässt sich ein Sturz nachträglich untersuchen. Gilt sofort, nur nicht mitten im Lauf.", ""),
     ("Für Fortgeschrittene", "phase_versatz", "Schrittfrequenz feinabgleichen", "Open Duck phase_frequency_factor_offset. Leer = Wert aus duck_config.json.", ""),
     ("Für Fortgeschrittene", "action_scale", "Aktionsstärke der Policy", "Muss zum Training passen (0,25).", ""),
     ("Für Fortgeschrittene", "kp", "Kraft der Bein-Servos (kp)", "Runtime v2: 30.", ""),
@@ -94,7 +97,7 @@ class BewegungWerkstatt:
             return gelenke_live.stand(self.zustand_rm)
         g = self._frage({"t": "werkstatt", "op": "gesundheit"})
         z = self.zustand_rm or {}
-        if teil == "gesundheit": return {"verbunden": g is not None, "gesundheit": g, "modus": z.get("mode")}
+        if teil == "gesundheit": return {"verbunden": g is not None, "gesundheit": g, "modus": z.get("mode"), "akku": self._akku()}
         t = self.trimm.zustand() if self.trimm else None
         e = self._frage({"t": "werkstatt", "op": "einstellungen"})
         if e is None: return {"verbunden": False, "trimm": t, "fehler": "Rückenmark antwortet nicht (aus, Leitung ab oder älter als 1.3.0)"}
@@ -105,7 +108,23 @@ class BewegungWerkstatt:
                            "vorgabe": e["vorgabe"].get(n), "eigen": n in e.get("eigen", {}), "wert": e.get("eigen", {}).get(n, e["vorgabe"].get(n)),
                            "wirksam": e["wirksam"].get(n)})
         return {"verbunden": True, "fw": e.get("fw"), "felder": felder, "neu_starten": e.get("neu_starten"), "fehler_datei": e.get("fehler"),
-                "gesundheit": g, "modus": z.get("mode"), "trimm": t, "stufen": self._stufen(g)}
+                "gesundheit": g, "modus": z.get("mode"), "trimm": t, "stufen": self._stufen(g), "akku": self._akku(),
+                "sofort": e.get("sofort") or [], "ort": self._ort(e["wirksam"])}
+
+    def _ort(self, wirksam):
+        """„staender“, „boden“ oder None, wenn die beiden Werte nicht zusammenpassen (dann auf der Seite neu wählen)."""
+        import einstellungen
+        s, h = bool(einstellungen.wert("im_staender", False)), bool(wirksam.get("hochgehoben_halt"))
+        return "staender" if s and not h else "boden" if h and not s else None
+
+    def _akku(self):
+        """Für die Kachel „Akku“: Ladestand, Spannung, Laden aus dem Zustand des Rückenmarks. → dict oder None."""
+        try:
+            import rueckenmark_leitung
+            a = rueckenmark_leitung.akku_aus_zustand(self.zustand_rm) if self.zustand_rm else None
+        except Exception:
+            a = None
+        return {"prozent": a.get("prozent"), "volt": a.get("volt"), "laedt": a.get("laedt")} if a else None
 
     def _stufen(self, g):
         """Für die Teststufen oben auf der Seite („jeder kann den Bot nachbauen, er muss alles einstellen und
@@ -122,7 +141,7 @@ class BewegungWerkstatt:
         g = g or {}
         return {"gelenke_offen": offen, "beine_offen": beine_offen,
                 "einrichtung_laeuft": laeuft, "nur_stehen": g.get("nur_stehen"), "modell": g.get("modell"), "stop_meldet": bool((self.zustand_rm or {}).get("stop")),
-                "fw_stufen": "1.3.17"}
+                "fw_stufen": "1.3.20"}
 
     def aktion(self, name, d):
         try:
@@ -140,17 +159,41 @@ class BewegungWerkstatt:
         """Werte prüfen und speichern lassen, dann das Rückenmark neu starten. d: {"werte": {name: Wert | {"vorgabe": true}}}."""
         werte = d.get("werte")
         if not isinstance(werte, dict) or not werte: return {"ok": False, "fehler": "nichts geändert"}
-        self._offen(); self._stromlos()
+        sofort = self._sofort(werte)
+        if sofort is None: return {"ok": False, "fehler": "Rückenmark antwortet nicht"}
+        if not sofort: self._stromlos()
         a = self._frage({"t": "werkstatt", "op": "einstellungen_setzen", "werte": werte})
         if a is None: return {"ok": False, "fehler": "Rückenmark antwortet nicht"}
         if not a.get("ok"): return {"ok": False, "fehler": "; ".join(a.get("fehler") or [a.get("grund") or "abgelehnt"])}
-        return self.a_neustart({})
+        if not sofort: return self.a_neustart({})
+        return {"ok": True, "sofort": True, "hinweis": "Gespeichert. Zum Laufen die Beine einmal aus- und wieder einschalten." if a.get("policy_fehlt") else "Gespeichert, gilt sofort."}
+
+    def _sofort(self, werte):
+        """Gelten diese Werte ohne Neustart? Ältere Rückenmarke nennen keine (→ False). None: keine Antwort."""
+        e = self._frage({"t": "werkstatt", "op": "einstellungen"})
+        return None if e is None else set(werte) <= set(e.get("sofort") or ())
+
+    def a_ort(self, d):
+        """Wo Momo gerade ist. d: {"ort": "staender" | "boden"}. Ständer: Füße ohne
+        Boden sind normal, Arme gehen auch bei stromlosen Beinen. Boden: Hochheben hält ihn an, Arme nur, wenn er steht."""
+        import einstellungen
+        if d.get("ort") not in ("staender", "boden"): return {"ok": False, "fehler": "unbekannt"}
+        staender = d["ort"] == "staender"
+        werte = {"hochgehoben_halt": not staender}
+        sofort = self._sofort(werte)
+        if sofort is None: return {"ok": False, "fehler": "Rückenmark antwortet nicht"}
+        if not sofort and self.zustand_rm.get("mode") != "torque_off": return {"ok": False, "fehler": "Dieses Rückenmark ist zu alt: erst die Beine aus, oder auf 1.3.20 aktualisieren"}
+        r = self.a_speichern({"werte": werte})
+        if not r.get("ok"): return r
+        f = einstellungen.setzen({"im_staender": staender})
+        if f: return {"ok": False, "fehler": f}
+        return {"ok": True, "hinweis": "Im Ständer: Er darf ohne Boden unter den Füßen üben." if staender else "Auf dem Boden: Hebt ihn jemand hoch, hält er an."}
 
     def a_laufen(self, d):
-        """Laufen mit dem Controller (laufsteuerung.py). d: {"tun": "ein" | "aus" | "stromlos" | "einstellen", "stufe", "alle_richtungen"}."""
+        """Laufen mit dem Controller (laufsteuerung.py). d: {"tun": "stehen" | "balancieren" | "scharf" | "ablauf" | "anhalten" | "stromlos" | "einstellen", "stufe", "alle_richtungen", "name"}."""
         l = self.lauf
         if l is None: return {"ok": False, "fehler": "Leitung zum Rückenmark fehlt"}
-        if d.get("tun") in ("ein", "stehen", "balancieren"):
+        if d.get("tun") in ("stehen", "balancieren", "scharf", "ablauf"):
             # Die Seite „Gelenke“ schickt scharf geschaltet alle 0,3 s torque_off: Momo würde sofort wieder stromlos
             try:
                 import gelenke_werkstatt as GW
@@ -158,7 +201,7 @@ class BewegungWerkstatt:
                 # Gespeichertes bleibt, beenden verwirft nur die Live-Anzeige.
                 if GW._W and GW._W[0].laeuft: GW._W[0].beenden()
             except ImportError: pass
-        tun = {"ein": l.einschalten, "stehen": lambda: l.einschalten(nur_stehen=True), "balancieren": l.balancieren, "aus": l.ausschalten, "stromlos": l.stromlos, "einstellen": lambda: l.einstellen(d.get("stufe"), d.get("alle_richtungen"))}.get(d.get("tun"))
+        tun = {"stehen": lambda: l.einschalten(nur_stehen=True), "balancieren": l.balancieren, "scharf": l.scharf_schalten, "ablauf": lambda: l.pruefablauf(d.get("name")), "anhalten": l.pause, "stromlos": l.stromlos, "einstellen": lambda: l.einstellen(d.get("stufe"), d.get("alle_richtungen"))}.get(d.get("tun"))
         if tun is None: return {"ok": False, "fehler": "unbekannt"}
         f = tun()
         if f: print(f"  Laufen ({d.get('tun')}) abgelehnt – {f}", flush=True)

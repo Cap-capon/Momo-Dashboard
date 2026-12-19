@@ -41,7 +41,7 @@ button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px soli
  <p class="hinweis" id="hinweis" hidden></p>
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 8px"><button class="haupt" id="b_ruhe">Alles in Ruhe</button><p class="meld" id="meld" aria-live="polite"></p></div>
 </section>
-<section class="karte"><h2>Mit den Armen</h2><p class="leise" id="arme_text">Nur wenn Momo sicher steht. Beim Gehen erst anhalten.</p><div class="raster" id="g_arme"></div></section>
+<section class="karte"><h2>Mit den Armen</h2><p class="leise" id="arme_text">Nur wenn Momo sicher steht. Beim Gehen erst anhalten.</p><label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="staender"> Momo hängt im Ständer (Arme auch bei stromlosen Beinen; derselbe Schalter wie auf der Seite Bewegung)</label><div class="raster" id="g_arme"></div></section>
 <section class="karte"><h2>Kopf, Antennen und Gesicht</h2><p class="leise">Geht auch beim Gehen.</p><div class="raster" id="g_kopf"></div></section>
 </main>
 <script>
@@ -65,7 +65,8 @@ function zeichnen(){
  else if(!L.arme_bereit)h=L.arme_da&&!L.arme_eingerichtet?'Die Arme sind noch nicht angelernt. Das geht auf der Seite „Gelenke“. Bis dahin bleiben sie stromlos.':(L.arme_da?'Die Arme sind gerade ausgeschaltet.':'Momo findet seine Arme gerade nicht.');
  else if(L.geht)h='Momo geht gerade. Arm-Gesten gehen erst, wenn er steht.';
  else if(!L.arme_in_ruhe&&!L.laeuft)h='Die Arme stehen nicht in der Grundstellung. Bitte „Alles in Ruhe“ drücken, bevor Momo losgeht.';
- else if(!L.steht)h='Für Arm-Gesten muss Momo sicher stehen.';
+ else if(!L.steht)h='Für Arm-Gesten muss Momo sicher stehen (oder im Ständer hängen: Schalter unten).';
+ $('#staender').checked=!!L.im_staender;
  $('#hinweis').hidden=!h;$('#hinweis').textContent=h;
  $('#b_ruhe').disabled=sperre||L.notaus;
  const knopf=g=>{const aus=sperre||L.notaus||(g.arme&&!(L.arme_bereit&&L.steht&&!L.geht));
@@ -78,10 +79,11 @@ function zeichnen(){
 function quelle(q){return {sprache:'auf Zuruf',dashboard:'per Knopf',controller:'vom Controller',gehirn:'selbst entschieden'}[q]||q;}
 async function post(a,d){sperre=true;postNr=nr+1;zeichnen();$('#meld').className='meld';$('#meld').textContent='…';
  try{const r=await fetch('/gesten/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})});const j=await r.json();
-  $('#meld').className='meld '+(j.ok?'ja':'nein');$('#meld').textContent=j.ok?(a==='ruhe'?'Alles in Ruhe.':(d.name+' läuft.')):(j.grund||'Das ging nicht.');}
+  $('#meld').className='meld '+(j.ok?'ja':'nein');$('#meld').textContent=j.ok?(a==='ruhe'?'Alles in Ruhe.':(a==='staender'?j.grund:(d.name+' läuft.'))):(j.grund||'Das ging nicht.');}
  catch(e){$('#meld').className='meld nein';$('#meld').textContent='Keine Verbindung zu Momo.';}
  sperre=false;setTimeout(holen,300);}
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(b&&!b.disabled)post('ausloesen',{name:b.dataset.n});});
 $('#b_ruhe').onclick=()=>post('ruhe');
+$('#staender').onchange=e=>post('staender',{an:e.target.checked});
 holen();setInterval(()=>{if(!document.hidden&&!sperre)holen();},1000);
 </script></body></html>""".encode()

@@ -36,6 +36,10 @@ ANHALTEN_WARTEN_S = 3.0            # so lange warten Menschen-Befehle, bis Momo 
 FRISCH_S = 1.0                     # eigener Laufbefehl so lange gültig (falls der Zustand des Rückenmarks fehlt)
 # Werkstatt (Momo im Ständer, ohne Rückenmark): Arm-Gesten auch ohne Zustand des Rückenmarks. Im Betrieb nie setzen.
 ARME_OHNE_RUECKENMARK = os.environ.get("MOMO_ARME_OHNE_RUECKENMARK", "0") == "1"
+# Schalter „Im Ständer“ (
+# müssen einen Neustart überleben“): hängt Momo im Ständer, dürfen Arme auch bei stromlosen Beinen. Gespeichert in einstellungen.json
+# („im_staender“), gestik_anschluss setzt ihn beim Start und bei jeder Änderung. Not-Aus und Sturz sperren weiter.
+IM_STAENDER = [False]
 STEHT_FRISCH_S = 0.5               # „stand“ gilt nur so lange (Zustand kommt 20-mal je Sekunde); danach keine Arm-Gesten
 WALK_VERGESSEN_S = 10.0            # so lange gilt ein zuletzt gemeldetes „walk“ noch als Gehen, wenn die Leitung schweigt
 TANZ_RUHE_S = 120.0                # nach „hör auf“/Ruhe von einem Menschen tanzt er so lange nicht von selbst weiter
@@ -127,6 +131,7 @@ class Laufzustand:
         Ohne frischen Zustand: nein (außer Werkstatt, ARME_OHNE_RUECKENMARK)."""
         z = self.Z
         if not z or self.uhr() - z.get("_t", -1e9) > STEHT_FRISCH_S: return ARME_OHNE_RUECKENMARK
+        if IM_STAENDER[0] and z.get("mode") == "torque_off" and not z.get("stop") and not z.get("fall"): return True
         return z.get("mode") == "stand" and not z.get("stop") and not z.get("fall")
 
     def notaus(self):
@@ -139,15 +144,20 @@ class Laufzustand:
         return bool(self.Z) and (bool(self.Z.get("fall")) or (bool(self.Z.get("stop")) and self() is not None))
 
 
+LAUF_SCHARF = ("vorbereiten", "laufen", "auslaufen", "aufstehen")
+
+
 class Dirigent:
     def __init__(self, hals=None, arme=None, antennen=None, gesicht=None, laeuft=lambda: None, notaus=lambda: False,
                  wach=lambda: True, anhalten=None, gesten=None, uhr=time.monotonic, warten=time.sleep, melden=print,
-                 steht=lambda: ARME_OHNE_RUECKENMARK, kopf_halt=None):
+                 steht=lambda: ARME_OHNE_RUECKENMARK, kopf_halt=None, lauf_art=lambda: None):
         """hals/arme/antennen: die Steuerungen (oder None, wenn nicht da). gesicht(expr): Display-Ausdruck setzen.
         laeuft(): wz oder None. anhalten(): Rückenmark auf "stand" setzen (nur Menschen-Befehle). gesten: gesten_echt.laden().
         steht(): True, wenn das Rückenmark frisch „stand“ meldet (Laufzustand.steht) – Bedingung für Arm-Gesten."""
         self.hals, self.arme, self.ant, self.gesicht = hals, arme, antennen, gesicht
         self.laeuft, self.notaus, self.wach, self.anhalten, self.steht = laeuft, notaus, wach, anhalten, steht
+        self.lauf_art = lauf_art                       # Laufsteuerung.art: ist Laufen scharf, keine Arm-Gesten
+        self.abbruch_gemeldet = None                   # Arm-Abbruch nur einmal je Geste ins Protokoll
         self.kopf_halt = kopf_halt or notaus           # hält Kopf und Antennen an (Laufzustand.kopf_halt); ohne Angabe wie notaus
         self.letzte = None                             # (Name, Quelle, ok, Grund, time.time()) des letzten Befehls (Dashboard)
         d = gesten if gesten is not None else gesten_echt.laden()
@@ -183,12 +193,22 @@ class Dirigent:
         a = self.aktuell
         if a is None: return False
         g = self.aktuell_g if self.aktuell_g is not None else self.gesten.get(a[0])
-        return g is not None and not self._arme_duerfen(g, a[0])
+        if g is None or self._arme_duerfen(g, a[0]): return False
+        if self.abbruch_gemeldet is not a:
+            self.abbruch_gemeldet = a
+            self.melden(f"  Arme: {a[0]} ({a[1]}) abgebrochen: " + ("Laufen ist scharf" if self._lauf_scharf() else "nicht mehr sicher im Stand"))
+        return True
 
     def _arme_duerfen(self, g, name):
         """Arm-Teil darf (weiter)laufen: im Stand, oder beim Gehen, wenn die Geste dafür freigegeben ist."""
-        if self.laeuft() is not None: return self._beim_gehen(g, name)
+        if self.laeuft() is not None or self._lauf_scharf(): return self._beim_gehen(g, name)
         return bool(self.steht())
+
+    def _lauf_scharf(self):
+        """Laufsteuerung tritt gerade (vorbereiten, laufen, auslaufen, aufstehen)? Dann zählt sie als Gehen, auch wenn
+        das Rückenmark kurz „stand“ meldet. Balancieren im Stand zählt nicht."""
+        try: return self.lauf_art() in LAUF_SCHARF
+        except Exception: return False
 
     def _beim_gehen(self, g, name):
         if not g.get("beim_gehen"): return False
@@ -227,6 +247,8 @@ class Dirigent:
             if self.arme is not None and getattr(self.arme, "eingerichtet", False): return False, "Meine Arme sind gerade ausgeschaltet"
             return False, "Meine Arme sind noch nicht eingerichtet"
         if not self._kann(g): return False, "Kopf und Antennen laufen gerade nicht"
+        if g.get("arme") and self._lauf_scharf() and not self._beim_gehen(g, name):
+            return False, "Beim Laufen bewege ich die Arme nicht. Erst Laufen ausschalten, dann geht es"
         if self.laeuft() is not None and not self._beim_gehen(g, name):
             if quelle not in MENSCH or self.anhalten is None: return False, "Dafür muss ich erst stehen bleiben"
             return True, "anhalten"
@@ -290,6 +312,29 @@ class Dirigent:
         if neu: self.melden(f"  Tanzen: {name} ({quelle})")
         return True, name
 
+    def bewegung(self, g, quelle="gehirn"):
+        """Einzelne Gelenke: dieselben Prüfungen wie befehl mit der Geste g selbst.
+        Beim Gehen: Arme nein (Menschen-Bitte hält vorher an wie bei Gesten), Kopf ja. → (ok, Grund)."""
+        name = str(g.get("text") or "Gelenke bewegen")
+        ok, grund = self.pruefen(name, quelle, g)
+        if not ok: self.letzte = (name, quelle, False, grund, time.time()); return False, grund
+        if grund == "anhalten":
+            self.anhalten()
+            ende = self.uhr() + ANHALTEN_WARTEN_S
+            while self.laeuft() is not None and self.uhr() < ende: self.warten(0.05)
+            if self.laeuft() is not None: return False, "Ich bin nicht stehen geblieben"
+            ok, grund = self.pruefen(name, quelle, g)
+            if not ok: return False, grund
+        with self.l:
+            if self.beschaeftigt():
+                if quelle not in MENSCH and not self.tanzt(): return False, "Ich mache gerade schon eine Bewegung"
+                self._stoppen()
+            if not self._starten(name, g, gesicht=False): return False, "Kopf und Arme laufen gerade nicht"
+            self.aktuell, self.aktuell_g = (name, quelle, self.uhr() + g["dauer"]), g
+        self.letzte = (name, quelle, True, name, time.time())
+        self.melden(f"  Gelenke: {', '.join(f'{n} {w:.0f}°' for n, w in (g.get('ziel') or {}).items())} ({quelle})")
+        return True, name
+
     def tanzt(self):
         """Läuft gerade ein Tanz-Abschnitt (aus tanzen(), nicht eine Bibliotheksgeste „Tanzen …“ eines Menschen)?"""
         return self.beschaeftigt() and bool((self.aktuell_g or {}).get("tanz"))
@@ -342,6 +387,6 @@ class Dirigent:
                 "arme_da": self.arme is not None, "arme_bereit": self.arme_bereit(),
                 "arme_eingerichtet": bool(self.arme is not None and getattr(self.arme, "eingerichtet", False)),
                 "arme_in_ruhe": bool(not self.arme_bereit() or self.arme.in_ruhe(3.0)),     # Lauf-Policy erwartet die Grundstellung
-                "winken_beim_gehen": WINKEN_BEIM_GEHEN,
+                "winken_beim_gehen": WINKEN_BEIM_GEHEN, "im_staender": bool(IM_STAENDER[0]),
                 "letzte": None if l_ is None else {"name": l_[0], "quelle": l_[1], "ok": l_[2], "grund": l_[3],
                                                    "zeit": time.strftime("%H:%M:%S", time.localtime(l_[4]))}}
