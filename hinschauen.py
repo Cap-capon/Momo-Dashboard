@@ -1,5 +1,4 @@
-"""hinschauen.py – „Guck dahin“: in die gezeigte Richtung schauen (, „wenn man irgendwo hinzeigt und ihm sagt
-guck dahin, muss er auch hinschauen, aktuell sieht er immer nur mich an“).
+"""hinschauen.py – „Guck dahin“: in die gezeigte Richtung schauen.
 
 Das eigene Seh-Modell auf dem Jetson sucht im Kamerabild Arm und Hand des Menschen. Daraus wird ein Punkt im Bild (0…1) oder knapp
 daneben; den Kopf dreht hals.py mit seinen üblichen Grenzen. Nur Rechnung und Texte hier (tests/test_hinschauen.py)."""

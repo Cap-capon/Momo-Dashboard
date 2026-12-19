@@ -3,7 +3,7 @@ import queue, threading, time
 T0 = time.monotonic()
 LOG = []
 _l = threading.Lock()
-BILD = {"art": "leer"}                 # leer | bewegung | fremd | steffen2
+BILD = {"art": "leer"}                 # leer | bewegung | fremd | tom2
 HOEREN = queue.Queue()                 # Sätze, die Momo „hört“ (None beendet)
 SERIELL_EIN = queue.Queue()            # Zeilen, die das Gesicht an den Jetson schickt (touch, ready)
 

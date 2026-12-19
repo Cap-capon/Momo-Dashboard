@@ -147,8 +147,7 @@ fi
 
 # ---------------------------------------------------------------- 7. Firewall
 schritt "7/8 Firewall (ufw): rein nur SSH und Dashboard, aus privaten Netzen und über Tailscale"
-# Über Tailscale nur, was Momo anbietet: SSH, Dashboard (8080) und die sichere Adresse von Tailscale Serve (443)
-# (in einem geteilten Tailnet, z. B. Schule, sieht sonst jedes Gerät alle Ports).
+# Über Tailscale nur, was Momo anbietet: SSH, Dashboard (8080) und die sichere Adresse von Tailscale Serve (443).
 # Wie früher alles über Tailscale erlauben: sudo MOMO_TAILNET_ALLES=1 bash jetson_einrichten.sh
 TAILNET_PORTS="${MOMO_TAILNET_PORTS:-22 443 8080}"
 ufw --force reset >/dev/null
@@ -206,6 +205,7 @@ visudo -cf /etc/sudoers.d/momo-studio >/dev/null || rm -f /etc/sudoers.d/momo-st
 schritt "8/8 Kopf: Pakete, Rechte (dialout, audio), Treiber CH340 (Gesicht)"
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-serial alsa-utils v4l-utils dfu-util ffmpeg
 usermod -aG dialout,audio "${SUDO_USER:-momo}"
+# JetPack 7 hat ch341 nicht im Kernel: selbst bauen, nach jedem Kernel-Update erneut
 bash "$(dirname "$0")/ch341_bauen.sh" || echo "  !! CH340-Treiber nicht gebaut (Grund steht darüber), das Gesicht bleibt dunkel. Später erneut: sudo bash $(dirname "$0")/ch341_bauen.sh"
 
 schritt "Fertig"

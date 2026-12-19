@@ -1,4 +1,13 @@
 #!/usr/bin/env bash
+# ch341_bauen.sh – Treiber für den CH340-Stick (Gesicht, D16) auf dem Jetson bauen und laden.
+#
+# Warum: Der JetPack-7-Kernel (6.8.12-…-tegra) enthält ch341 nicht, und es gibt kein linux-modules-extra
+# dafür. Ohne Treiber erscheint der Stick in lsusb (1a86:7523), aber ohne /dev/ttyUSB0.
+# Baut ch341.ko aus dem Quelltext genau dieser Kernelversion gegen die installierten Header
+# (/lib/modules/$(uname -r)/build), legt ihn unter updates/ ab; danach lädt er beim Einstecken von selbst.
+#
+# Aufruf auf dem Jetson:  bash ~/inbetriebnahme/ch341_bauen.sh
+# NACH JEDEM KERNEL-UPDATE erneut ausführen (das Modul passt nur zu einem Kernel).
 set -euo pipefail
 K=$(uname -r)                                  # z. B. 6.8.12-1021-tegra
 V=${K%%-*}                                     # 6.8.12

@@ -1,18 +1,12 @@
 #!/usr/bin/env python3
 """unterricht.py – Momo unterrichtet: Englisch, Spanisch, Vietnamesisch, Deutsch, Rechnen und Lesen.
 
-„Vietnamesisch, Spanisch und Englisch. Muss er aber auch langsam sprechen, wenn er das unterrichtet.
-Also hier muss er auf das jeweilige Level eingehen und seinen Unterrichtsablauf anpassen. Je nach Skill. Native Speaker kann er
-
 Hier steht alles, was sich ohne Roboter prüfen lässt: Fach und Niveau aus einem Satz lesen, das Sprechtempo je Niveau, der
 Lernstand je Mensch (Datei auf dem Roboter), die Anweisung an das große Gehirn für eine Sprach- oder Lese-Stunde, das Zerlegen
 seiner Antwort in deutsche Teile und Teile in der Zielsprache, und die Rechen-Aufgaben (die rechnet Momo selbst, ohne Sprachmodell).
 
 Gespeichert wird je Mensch und Fach: Niveau, eigenes Tempo, Zahl der Stunden, Datum der letzten Stunde und die zuletzt gelernten
-er mit der jeweiligen Person im Unterrichtsstoff war und was wer wann gelernt hat“): Zeitpunkt der letzten Stunde, die laufende Stunde
-(nach jedem Schritt gespeichert, damit ein Neustart nichts verliert), die Liste der Stunden (Beginn, Ende, neue Wörter, Wiederholungen,
-richtig/falsch), eine Karteikarte je Wort mit Lern- und Fälligkeitsdatum (Abstände ABSTAENDE_TAGE) und das Kapitel im Lehrplan. Nur für Menschen, die Momo beim Namen kennt; im Gäste-Modus nichts. Wer gelöscht werden will
-(„Momo, vergiss mich“), verliert auch seinen Lernstand.
+Wörter (höchstens GELERNT_MAX).
 """
 import json
 import os
@@ -21,7 +15,6 @@ import re
 import threading
 import time
 
-# alle Sprachen, für die Momo eine Stimme hat.
 FAECHER = {"en": "Englisch", "es": "Spanisch", "fr": "Französisch", "it": "Italienisch", "pt": "Portugiesisch", "nl": "Niederländisch",
            "vi": "Vietnamesisch", "de": "Deutsch", "rechnen": "Rechnen", "lesen": "Lesen"}
 SPRACHEN = ("en", "es", "fr", "it", "pt", "nl", "vi", "de")
@@ -65,20 +58,20 @@ _FACH_WORT = {
     "it": r"italienisch\w*|italian|italiano|tiếng ý",
     "pt": r"portugiesisch\w*|portuguese|português|portugues|tiếng bồ đào nha",
     "nl": r"niederländisch\w*|niederlaendisch\w*|holländisch\w*|dutch|nederlands|tiếng hà lan",
+    # Whisper schreibt „vietnamesisch“ auch „diagnesisch“, „getlamesisch“
     "vi": r"vietnamesisch\w*|vietnamisch\w*|wietnamesisch\w*|\w*(?:nam|lam)esisch\w*|diagnesisch\w*|vietnamese|tiếng việt|vietnamita",
     "de": r"deutsch\w*|german|alemán|aleman|tiếng đức",
     "rechnen": r"rechnen|rechne\w*|mathe\w*|kopfrechnen|einmaleins|plus und minus|malnehmen|zahlen üben|math|maths|arithmetic",
     "lesen": r"lesen|buchstaben|lautieren|abc|alphabet|silben|reading",
 }
 # Wer eine Stunde will, sagt das so. Ohne erkennbares Fach ist es keine Bitte um Unterricht („Ich möchte kochen lernen“).
-# „Spanisch kann er auch und unterrichten kann er übrigens auch“ (Tom erzählte jemandem von Momo) startete
-# eine Spanisch-Stunde – „unterricht“ allein reichte. Jetzt nur noch als Bitte („unterrichte mich“, „gib mir Unterricht“).
 START = re.compile(r"\b(bring\w* (mir|uns|ihm|ihr|dem|der) .{0,40}\bbei\b|kannst du (mir|uns) .{0,40}\bbeibringen\b|nachhilfe"
                    r"|unterrichte\w* (mich|uns)\b|(gib|gibst|mach\w*) (mir|uns) .{0,30}unterricht\w*|unterricht (für|fuer|mit) (mich|uns)\b|\w+unterricht (bitte|machen|haben)\b"
                    r"|(ich|wir) (will|wollen|wollte\w*|möchte\w*|moechte\w*|würde\w* gern\w*|muss|müssen) .{0,40}\b(lernen|üben|ueben|unterricht\w*)\b"
                    r"|(lass|lasst) uns .{0,40}\b(lernen|üben|ueben|machen)\b|(können|koennen|wollen|sollen) wir .{0,40}\b(lernen|üben|ueben)\b"
                    r"|(üb|ueb|übe|lern|lerne)\w* (bitte )?mit (mir|uns)\b|\w+stunde\b|frag mich .{0,30}\bab\b|\w*vokabeln\b"
                    r"|teach me|let'?s (learn|practi[cs]e|study)|i want to (learn|practi[cs]e)|enséñame|ensename|quiero aprender|dạy (tôi|em|anh|chị|con))", re.I)
+# Lernt jemand anderes oder wird über das Lernen nur geredet, ist das keine Bitte.
 KEIN_START = re.compile(r"\b(in der schule|im kurs|an der uni|früher|damals|hat\w* .{0,30}\bgelernt|keine lust|will nicht|nicht (lernen|üben)"
                         r"|kann (er|sie|momo)|(er|sie|momo) kann)\b", re.I)      # „Spanisch kann er auch“: über Momo erzählt, keine Bitte
 ENDE = re.compile(r"\b(genug (gelernt|geübt|geuebt|für heute|fuer heute)|unterricht (ist )?(aus|beend\w*|vorbei|ende|fertig)"
@@ -124,8 +117,7 @@ def niveau_aus(text):
     return None
 
 
-# Niveau während der Stunde (
-# höher“). Er sagte „I am Stephen. Can you speak English to me?“, Momo blieb beim Wort „I“: das Niveau stand nach der ersten Antwort fest.
+# Niveau während der Stunde. Er sagte „I am Stephen. Can you speak English to me?“, Momo blieb beim Wort „I“: das Niveau stand nach der ersten Antwort fest.
 ZU_LEICHT = re.compile(r"\b(zu (einfach|leicht|langweilig)|schwerer|schwieriger|(kann|kenne|weiß|weiss) ich (doch |ja )?(alles )?schon|too easy|harder|more difficult"
                        r"|demasiado fácil|más difícil|trop facile|troppo facile|muito fácil|te makkelijk|dễ quá|khó hơn)\b", re.I)
 ZU_SCHWER = re.compile(r"\b(zu (schwer|schwierig)|(versteh\w*|verstanden) (ich )?(das )?(gar |überhaupt )?(nicht|nichts|kein wort)|(nicht|nichts|kein wort) verstanden|leichter|einfacher"
@@ -156,7 +148,7 @@ def eigene_worte(text, fach, ziel, gehoert):
 def niveau_neu(niveau, text, worte, reihe=0):
     """Passt das Niveau noch? worte: eigene_worte(); reihe: so viele eigene Sätze ab drei Wörtern kamen hintereinander, dieser mitgezählt.
     Nach oben auch mehrere Stufen auf einmal, nach unten nur auf Wunsch und nur eine. „Muttersprache“ nur, wenn der Mensch es sagt: dort
-    verbessert Momo nichts mehr. Das Gehirn schätzt hier nicht mit: in der Probe vom 13.12. hielt es fehlerfreie lange Sätze für „mittel“. → Niveau."""
+    verbessert Momo nichts mehr."""
     i = NIVEAUS.index(niveau) if niveau in NIVEAUS else 0
     if ZU_SCHWER.search(text or ""): return NIVEAUS[max(0, i - 1)]
     ziel = max(i, 2 if worte >= FREI_GUT else 1 if worte >= FREI_MITTEL or reihe >= 2 else 0)
@@ -190,7 +182,7 @@ def probe_worte(text, fach, frage, gehoert):
 
 
 def probe_urteil(fach, frage, antwort):
-    """Auftrag an das große Gehirn: passt die Antwort zur Frage? Nur ja oder nein, keine Stufe (Stufen schätzte es am 13.12. falsch)."""
+    """Auftrag an das große Gehirn: passt die Antwort zur Frage? Nur ja oder nein, keine Stufe."""
     return [{"role": "system", "content": f"Du prüfst eine gesprochene Antwort im Fach {FAECHER[fach]}. Antworte nur mit dem Wort ja oder nein. ja: Die Antwort ist in der Sprache {FAECHER[fach]}, "
              "zeigt, dass der Mensch die Frage verstanden hat, und ist trotz kleiner Fehler gut verständlich. nein: Sie passt nicht zur Frage, ist nur nachgesprochen oder ergibt keinen Sinn. "
              "Grammatikfehler, falsche Zeitformen, ein anderer Tag als gefragt, fehlende Satzzeichen und Hörfehler der Spracherkennung sind kein Grund für nein."},
@@ -550,7 +542,6 @@ Regeln:
 - Letzte Zeile jeder Antwort, sie wird nicht vorgelesen: [neu: Wort = Bedeutung; …] mit dem, was in dieser Antwort neu dazukam, sonst [neu: ]."""
     if fach == "vi":       # das Gehirn nannte „xin“ steigend (richtig: gleichbleibend). Die Töne sagt Momo selbst (toene()).
         regeln += "\n- Vietnamesisch: Nenne keine Töne und beschreibe die Aussprache nicht; die Töne sagt Momo selbst dazu. Schreib vietnamesische Wörter immer mit allen Tonzeichen."
-
         regeln += ("\n- Unterrichte das Vietnamesisch aus Hà Nội (Norden): Wörter und Formen des Nordens, zum Beispiel bố, mẹ, vâng, không, gì, thế nào, "
                    "bây giờ, ở đâu – nicht die des Südens (ba, má, dạ, hông, chi, sao, giờ, đâu nè). Gibt es Unterschiede, nenne die Hà-Nội-Form.")
     if fach == "de":
@@ -576,9 +567,8 @@ def toene(text):
 
 
 def toene_einfuegen(stuecke, neu):
-    """Vietnamesisch-Stunde: Tonangaben des Gehirns herausnehmen (18.11.: „xin“ hieß dort steigend) und zu jedem neuen Wort den Ton-Satz
-    aus den Tonzeichen einfügen – nach dem deutschen Satz, in dem das Wort steht, und vor „sprich nach“ (19.11.: „Xin chào Die Töne:
-    … heißt Hallo.“). stuecke: [(sprache, text, ziel)]."""
+    """Vietnamesisch-Stunde: Tonangaben des Gehirns herausnehmen und zu jedem neuen Wort den Ton-Satz
+    aus den Tonzeichen einfügen – nach dem deutschen Satz, in dem das Wort steht, und vor „sprich nach“. stuecke: [(sprache, text, ziel)]."""
     stuecke = [(sp, ohne_tonangabe(s) if not z else s, z) for sp, s, z in stuecke]
     stuecke = [x for x in stuecke if re.search(r"\w", x[1])]
     for w_ in [x.split("=")[0].strip() for x in neu or []]:
@@ -610,8 +600,7 @@ def ohne_zeichen(text):
 def aussprache(gehoert, ziel):
     """Wie nah kommt ein Versuch dem Übungswort? gehoert: Whisper-Texte desselben Tons (vietnamesisch und deutsch gehört).
     Für Anfänger zählen die Buchstaben (ohne Töne); die Töne werden nur verglichen, wenn die Silben zusammenpassen.
-    → {"naehe": 0..1, "text": bester Text, "toene": (richtig, von) oder None, "ton_falsch": [Silben]} oder None.
-    Anlass Tom sprach „bạn của tôi“ nach, Whisper schrieb „Dank u toi“ (deutsch gehört) – Momo sagte „falsch“."""
+    → {"naehe": 0..1, "text": bester Text, "toene": (richtig, von) oder None, "ton_falsch": [Silben]} oder None."""
     import difflib
     z = ohne_zeichen(ziel)
     if not z: return None
@@ -653,7 +642,7 @@ _TON_DEUTSCH = re.compile(r"[^.!?]*\b(ton|töne|tönen|steigend\w*|fallend\w*|gl
 
 
 def ohne_tonangabe(satz):
-    """Sätze, in denen das Gehirn trotz Anweisung Töne beschreibt, herausnehmen (sie waren am 18.11. falsch)."""
+    """Sätze, in denen das Gehirn trotz Anweisung Töne beschreibt, herausnehmen."""
     return " ".join(_TON_DEUTSCH.sub(" ", satz or "").split())
 
 

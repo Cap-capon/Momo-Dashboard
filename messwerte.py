@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 """messwerte.py – wertet /opt/momo/messwerte.jsonl aus (schreibt gespraech.py laufend, nur Zahlen, keine Inhalte).
-
-Zielwerte aus 01_briefing/Projektbriefing.md und 06_dev_handoff/04_Software_Gehirn.md:
-  M2  Antwortbeginn ≤ 3 s nach Sprechende
-      erster Ton der Stimme < 0,8 s, Stimme schneller als Echtzeit (RTF < 1), kein Haken
 """
 import argparse, json, statistics as st, sys
 

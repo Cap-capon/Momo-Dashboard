@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """profil.py – Personenprofil: Alter, Kind, er/sie, Rolle und beobachtete Eigenheiten je bekanntem Menschen oder Tier.
 
-„Er muss sich auch Alter und Geschlecht von Personen oder Tieren merken, oder nachfragen, damit er das weiß.
-mit einem Kind spricht Momo in einfacheren, kürzeren Sätzen; als Eigenheit beobachtet er „Handy in der Hand“; ansprechen darf er sie
-selten und freundlich (höchstens einmal am Tag, nie belehrend), bei Kindern nie.
-
+Woher Momo es weiß: gesagt bekommen oder selbst
 gefragt (gespraech.py, einmal, nur bei Bekannten). Aus dem Gesicht schätzt er nichts. Das Alter wird mit dem Tag gespeichert, an dem
 es gesagt wurde, und wächst mit.
 

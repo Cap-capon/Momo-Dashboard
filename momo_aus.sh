@@ -1,4 +1,19 @@
 #!/usr/bin/env bash
+# Das Display und die Antennen haben eigene 5-V-Wandler (Mini560, Karten S21/S22): sie bleiben nach dem Herunterfahren
+# an. Darum zuerst Augen zu, Licht aus und Antennen nach unten, dann Pi und Jetson herunterfahren.
+#
+# Ablauf:
+#   1. Jetson: Momo-Programm beenden (sudo-Regel aus dienst_einrichten.sh, ohne Passwort).
+#   2. Jetson: Display „schlafend“, Eigenleben aus, Helligkeit 0; Antennen nach unten, dann Drehmoment aus; Kopf langsam
+#      gerade, Drehmoment bleibt an, sonst fällt der Kopf.
+#   3. Pi herunterfahren (fragt nach dem Passwort von momo auf dem Pi, falls sudo eins verlangt).
+#   4. Jetson herunterfahren (fragt nach dem Passwort von momo auf dem Jetson).
+#   5. Warten, bis beide nicht mehr antworten, dann „Strom kann getrennt werden“.
+# D6 (UART Pi ↔ Jetson) bleibt gesteckt: Herunterfahren nimmt keinem Rechner den Strom, beide gehen zusammen aus,
+# wenn danach Hauptschalter oder Not-Aus-Brücke den Strom trennen.
+#
+# Vorher: Momo liegt oder wird gehalten. Fährt der Pi herunter, endet das Rückenmark; steht Momo mit Kraft, fällt er.
+# Adressen ändern: MOMO_JETSON=momo@… MOMO_PI=momo@… bash momo_aus.sh
 set -u
 JETSON="${MOMO_JETSON:-momo@momo.local}"
 PI="${MOMO_PI:-momo@momo-pi.local}"

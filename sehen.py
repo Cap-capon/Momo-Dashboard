@@ -44,12 +44,10 @@ DB = "/opt/momo/gedaechtnis/momo.db"
 BREITE = 640                       # Auswertung auf verkleinertem Bild
 BREITE_GESICHT = 960               # Gesichter auf einem größeren Bild suchen (YuNet findet erst ab ~10 px Gesichtsbreite); Ergebnis wird auf BREITE umgerechnet
 BLICK_X, BLICK_Y = 2.2, 1.6         # Verstärkung: Weitwinkel-Kamera, Gesichter sind meist nahe der Mitte → Augen bewegten
+                                    # sich kaum. MESSEN
 SPIEGELN = False                   # MESSEN: Blickrichtung am echten Kopf prüfen; falsche Seite → True
 GLEICH = 0.40                      # MESSEN: Kosinus ab hier dieselbe Person (Zoo-Empfehlung 0,363; etwas strenger)
 FREMD = 0.30                       # darunter: nicht diese Person
-# „Tom“. Ein Name gilt darum nur noch,
-# wenn er deutlich vor dem zweitbesten liegt, in drei Merkmalen hintereinander, und er wird zurückgenommen, sobald das Gesicht
-# dreimal hintereinander nicht mehr eindeutig zu ihm passt.
 ERKENN_ABSTAND = 0.08              # MESSEN: so weit muss der beste Name vor dem zweitbesten liegen (Kosinus)
 ERKENN_TREFFER = 3                 # Merkmale hintereinander, bevor ein Name gilt (vorher 2)
 ZWEIFEL_NACH = 3                   # Merkmale hintereinander, die nicht mehr eindeutig passen: Name zurücknehmen
@@ -57,6 +55,8 @@ TAKT_ERKENNEN = 0.7                # s zwischen zwei Merkmalen
 JE_PERSON = 6                      # Merkmale je Kennenlernen (verschiedene Blickwinkel)
 BEWEGUNG = 0.02                    # MESSEN: Anteil geänderter Bildpunkte (160 px breit, Schwelle 25) = Bewegung
 RUHIG_TAKT = 0.12                  # s je Auswertung, wenn seit 10 s niemand da ist
+# Bewegt Momo selbst den Kopf, ändert sich das ganze Bild: das ist keine Bewegung im Raum,
+# und das Gesicht des Gegenübers verschiebt sich, ohne dass er nickt. gespraech.py setzt hier hals.Hals.bewegt ein.
 EIGEN_BEWEGUNG = lambda: False
 KOPF_NEIGUNG = lambda: 0.0                # Grad, Kamera nach unten = positiv; gespraech.py kann es setzen (boden.py, MESSEN)
 
@@ -71,10 +71,17 @@ SICHT = {"gesicht": None, "rahmen": None, "seit": 0.0, "weg_seit": time.time(), 
          "leute": [],               # alle Gesichter im Bild mit Namen und Rahmen (leute.liste)
          "dinge": [], "dinge_t": 0.0, "menschen": 0}     # Gegenstände (dinge.py) und Zahl der Menschen (auch ohne Gesicht)
 FRONTAL = 0.28                     # Nase höchstens so weit (in Augenabständen) aus der Mitte: Gesicht gilt als „schaut Momo an“; MESSEN
+# Sicherheit des Gesichts-Finders.
 GESICHT_SCORE = 0.70               # 0,75 → 0,70
 MIN_GESICHT = 0.025
 NAH_GROESSE = 0.10                 # Gesichtsbreite / Bildbreite, ab der jemand „nah vor ihm“ steht (wie gespraech.VOR_IHM); MESSEN
 FREMD_GROESSE = 0.10               # Gesichtsbreite / Bildbreite, ab der „den kenne ich nicht“ entschieden wird (≈ 60 cm); MESSEN
+# Aus der Ferne erkennen: Erkannt wurde erst ab 6 % Gesichtsbreite;
+# Tom war den ganzen Nachmittag bei 4–5 % im Bild, Momo wusste nicht wer da ist, begrüßte niemanden. Simulation (LFW, 120 Menschen,
+# 3 Bekannte, 200 Ziehungen, 1280×720, JPEG 80): ein Merkmal bei 4 % gibt in 91,7 % den richtigen Namen (aus dem 640er-Bild) bzw. 91,5 %
+# (Ausschnitt aus dem vollen Bild, Ähnlichkeit zur eigenen Person 0,62 statt 0,56), verwechselt 0 %, Fremder mit Namen ≤ 0,3 % je Merkmal
+# (ein Name braucht 3 in Folge). Darum: Erkennen ab ERKENN_MIN, kleine Gesichter (unter VOLL_BIS) aus dem vollen Bild; Dazulernen und
+# „fremd“ bleiben nur aus der Nähe (DAZULERNEN_MIN, FREMD_GROESSE). MESSEN am Gerät: Zeilen „erkennt … (Ähnlichkeit …)“ bei 4–6 %.
 DUNKEL_GESICHT = 40.0
 ERKENN_MIN = 0.04
 VOLL_BIS = 0.10
@@ -84,7 +91,6 @@ BESCHAEFTIGT = None                # Funktion aus gespraech.py: True, solange Mo
 AENDERUNG = 0.03                   # ab 3 % geänderter Bildfläche gilt das Bild als verändert (MESSEN)
 DINGE_TAKT = 3.0                   # s zwischen zwei Gegenstands-Suchen, wenn jemand da ist (sonst 12 s). Am Jetson gemessen
 DINGE_SCHIRM_NEU = 60.0            # s: läuft ein Bildschirm, trotzdem so oft neu suchen (ist er noch da, steht etwas davor?)
-                                   # 1,1 s je Bild auf der CPU (Container 0,25 s), darum seltener und nie beim Antworten
 AUSDRUCK_TAKT = 1.0                # s zwischen zwei Blicken auf den Gesichtsausdruck
 DAZULERNEN = 0.60                  # ab dieser Ähnlichkeit lernt er von einer erkannten Person neue Ansichten dazu
 HALTEN = 15.0                      # s: kommt das Gesicht so schnell wieder, bleibt es vorläufig dieselbe Person
@@ -285,8 +291,7 @@ def gesichter_bericht():
 
 def vor_dem_schirm(cx, cy, flaechen, dinge_, menschen_klasse=0):
     """Gehört ein Gesicht auf einem erkannten Bildschirm doch zu einem Menschen davor? Ja, wenn ein Menschen-Rahmen (Gegenstands-Suche)
-    das Gesicht enthält und deutlich unter den Bildschirm reicht oder höher ist als er: der Körper sitzt im Raum, nicht im Bild.
-    Momo hörte nur noch mit. flaechen/dinge_: Mitte x/y, Breite b, Höhe h als Bildanteil."""
+    das Gesicht enthält und deutlich unter den Bildschirm reicht oder höher ist als er: der Körper sitzt im Raum, nicht im Bild."""
     for d in dinge_ or []:
         if d.get("klasse") != menschen_klasse: continue
         if not (abs(cx - d["x"]) <= d["b"] / 2 and abs(cy - d["y"]) <= d["h"] / 2): continue
@@ -365,6 +370,7 @@ def lippen(von, bis=None):
     with _SPERRE: z = [e for e in _LIPPEN if von <= e[0] <= bis]
     if len(z) < LIPPEN_MIN_BILDER: return None
     ws = [e[1] for e in z]
+    # Mund und Nase einzeln
     return {"n": len(ws), "anteil": sum(1 for w in ws if w >= LIPPEN_BEWEGT) / len(ws), "mittel": sum(ws) / len(ws),
             "mund": sum(e[2] for e in z) / len(z) if len(z[0]) > 2 else 0.0, "nase": sum(e[3] for e in z) / len(z) if len(z[0]) > 2 else 0.0}
 
@@ -480,6 +486,7 @@ def schleife(gesicht_senden, ereignis=lambda *a: None, erkannt=None, neu_cb=None
         f = BREITE / w0
         klein = cv2.resize(img, (BREITE, int(h0 * f)))
         h, w = klein.shape[:2]
+        # Gesichter auf einem größeren Bild suchen, damit auch weiter entfernte Menschen gefunden werden. Koordinaten danach auf klein (BREITE) umrechnen.
         gw = min(BREITE_GESICHT, w0); gk = gw / BREITE
         gross = klein if gw <= BREITE else cv2.resize(img, (gw, int(round(h * gk))))
         gh_, gw_ = gross.shape[:2]
@@ -536,15 +543,19 @@ def schleife(gesicht_senden, ereignis=lambda *a: None, erkannt=None, neu_cb=None
                 bew_n = 0
         vorher = grau
         if faces is not None and len(faces):
+            # Bei der Person bleiben, die er schon anschaut (das Gesicht, das der letzten Stelle am nächsten ist). Vorher nahm er
+            # immer das größte: bei zwei etwa gleich großen Gesichtern sprang er hin und her, verwarf jedes Mal die Merkmale
+            # und erkannte niemanden.
             zi = _ziel(faces, SICHT["gesicht"], w, h)
             zeile = faces[zi]
             x, y, bw, bh = (float(v) for v in zeile[:4])
             cx, cy = (x + bw / 2) / w, (y + bh / 2) / h
             SICHT["anzahl"] = len(faces)
             neu = SICHT["gesicht"] is None
-            # Springt das größte Gesicht zu einer anderen Stelle, ist es eine andere Person: Merkmale nicht mischen
-            # mehrere Menschen im Bild → Merkmale von zwei Personen unter „Tom“ → alle hießen Tom).
+            # Springt das größte Gesicht zu einer anderen Stelle, ist es eine andere Person: Merkmale nicht mischen.
             sprung = bool(not neu and abs(cx - SICHT["gesicht"]["x"]) + abs(cy - SICHT["gesicht"]["y"]) > SPRUNG)
+            # Zwei Gesichter, von denen je Bild nur eines gefunden wird: nicht bei jedem Bild wechseln. Erst wenn das andere
+            # Gesicht SPRUNG_ZEIT lang allein da ist, schaut Momo dorthin.
             alle.takt([(float(z[0]) / w, float(z[1]) / h, float(z[2]) / w, float(z[3]) / h) for z in faces], jetzt,
                       haupt=None if sprung else zi, haupt_name=None if neu else SICHT["person"])
             nb_ = alle.faellig(jetzt, ERKENN_MIN) if rec else None
@@ -584,8 +595,7 @@ def schleife(gesicht_senden, ereignis=lambda *a: None, erkannt=None, neu_cb=None
                     try: kopf_messen(zeile, jetzt)           # Nicken und Kopfschütteln (Antwort auf Momos Fragen)
                     except Exception: pass
             if neu:
-                # Kopf gedreht, kurz verdeckt: Gesicht kommt nach wenigen Sekunden wieder → vorläufig dieselbe Person
-                # Anzeige sprang ständig zwischen „Tom“ und „unbekannt“). Drei klar fremde Merkmale kippen es.
+                # Kopf gedreht, kurz verdeckt: Gesicht kommt nach wenigen Sekunden wieder → vorläufig dieselbe Person. Drei klar fremde Merkmale kippen es.
                 gehalten = bool(zuletzt_wer and jetzt - SICHT.get("weg_seit", 0) < HALTEN and not sprung)
                 SICHT["seit"], SICHT["person"] = jetzt, (zuletzt_wer if gehalten else None)
                 kandidat, treffer, fremd, gemeldet, zweifel = (zuletzt_wer if gehalten else None), 0, 0, gehalten, 0
@@ -605,6 +615,7 @@ def schleife(gesicht_senden, ereignis=lambda *a: None, erkannt=None, neu_cb=None
                 ausdruck_t = jetzt
                 wort, _p = leser.lies(klein, zeile)
                 stimmen_a = (stimmen_a + [wort])[-5:]
+                # Ein Gefühl gilt erst nach 4 von 5 Blicken, „neutral“ nach 3
                 if stimmen_a.count(wort) >= (3 if wort == "neutral" else 4):
                     neu_a = None if wort == "neutral" else wort
                     if neu_a != SICHT["ausdruck"]:
@@ -633,6 +644,7 @@ def schleife(gesicht_senden, ereignis=lambda *a: None, erkannt=None, neu_cb=None
                             print(f"  Sehen: erkennt {n} (Ähnlichkeit {sim:.2f}, Abstand zum nächsten {sim - zweit:.2f})", flush=True)
                         SICHT["person"], zuletzt_wer, gehalten, zweifel = n, n, False, 0
                         SICHT["bekannt_t"], SICHT["bekannt_wer"] = time.time(), n
+                    # Nur allein im Bild
                     if sim >= DAZULERNEN and bw / w >= DAZULERNEN_MIN and SICHT["person"] == n and not gehalten and jetzt - gelernt_t > 20 and len(faces) == 1 and not mehrere_menschen():
                         gelernt_t = jetzt
                         if dazulernen(n, v): ereignis("sieht", f"lernt eine neue Ansicht von {n} dazu")
@@ -681,10 +693,7 @@ DINGE_WEG_NACH = 3                  # so viele Suchen hintereinander muss ein Ge
 
 
 def dinge_melden(zustand, namen, weg_nach=DINGE_WEG_NACH):
-    """Soll die Gegenstands-Zeile neu ins Protokoll? Nur wenn etwas dazukommt oder wirklich verschwindet.
-    mal nicht) – . Seite und Reihenfolge zählen nicht mehr; ein Gegenstand, der in einer
-    Suche fehlt, gilt erst nach weg_nach Suchen als weg. zustand: dict Name → Suchen ohne Fund (wird fortgeschrieben).
-    → (melden?, Namen, die gerade nur gehalten werden)"""
+    """Soll die Gegenstands-Zeile neu ins Protokoll? Nur wenn etwas dazukommt oder wirklich verschwindet."""
     vorher = set(zustand)
     for n in namen: zustand[n] = 0
     for n in [n for n in zustand if n not in namen]:
@@ -729,6 +738,8 @@ def _dinge_faden(gesicht_senden, ereignis):
     while True:
         time.sleep(DINGE_TAKT)
         if (SPRICHT is not None and SPRICHT.is_set()) or (BESCHAEFTIGT is not None and BESCHAEFTIGT()): continue
+        # Nur suchen, wenn sich das Bild seit der letzten Suche verändert hat. Steht alles still, bleibt das letzte Ergebnis gültig.
+        # Ein laufender Fernseher ändert das Bild ständig.
         fl = schirme()
         anders, bild_neu = geaendert(bild_alt, ohne=fl)
         if fl and schirm_lief(lauf_alt, bild_neu, fl): SICHT["schirm_lief_t"] = time.time()   # Szene nur im Bildschirm: er läuft
@@ -771,12 +782,14 @@ def _dinge_faden(gesicht_senden, ereignis):
                 gemeldet = text
                 ereignis("sieht", f"Gegenstände: {text or 'keine'}")
                 print(f"  Sehen: Gegenstände: {text or 'keine'}  ({SICHT['dinge_ms']} ms)", flush=True)
+            # Boden, Hindernisse, Ziele: nur sehen, bewegt nichts
             try:
                 import boden
                 SICHT["boden"] = dict(boden.auswerten(img, KOPF_NEIGUNG(), [d for d in r if d["name"] not in dinge.HINTERGRUND]), t=time.time())
             except Exception as e_:
                 if not SICHT.get("boden_fehler"): print("  Sehen: Boden:", repr(e_)[:100], flush=True)
                 SICHT["boden_fehler"] = True
+            # Gegenstände mit Lage im Bild (0…1), für den Blick auf etwas Gezeigtes
             SICHT["dinge_boxen"] = {"t": time.time(), "liste": [{"name": d["name"], "x": d["x"], "y": d["y"], "h": d.get("h", 0.0)}
                                                                 for d in r if d["klasse"] != dinge.MENSCH and d["name"] not in dinge.HINTERGRUND]}
             if not SICHT["gesicht"]:                               # kein Gesicht: Mensch (Kopfhöhe), Tier (Kopfhöhe) oder gezeigter Gegenstand
@@ -795,6 +808,7 @@ def _dinge_faden(gesicht_senden, ereignis):
             print("  Sehen: Gegenstände, Fehler:", repr(e)); time.sleep(5)
 
 
+# Gesichter auf einem Bildschirm sind keine Menschen im Raum.
 SCHIRM_NAMEN = ("ein Bildschirm", "ein Laptop")
 SCHIRM_PRUEFER, SCHIRM_FRAGE = schirm.Pruefer(), None      # SCHIRM_FRAGE(data-url) → Wort, gesetzt von gespraech.py
 
@@ -816,6 +830,9 @@ TIERE = {"ein Vogel", "eine Katze", "ein Hund", "ein Pferd", "ein Schaf", "eine 
 SCHIRM_HALTEN = 120.0              # s: so lange gilt ein Bildschirm weiter, wenn eine Suche ihn einmal nicht findet (MESSEN)
 SCHIRM_RAND = 0.04                 # Zugabe um den Rahmen (Bildanteil), der Gehäuserand gehört dazu
 SCHIRM_GESICHTER = os.environ.get("MOMO_SCHIRM_GESICHTER", "0") == "1"
+# Ein Gesicht auf einem erkannten Bildschirm zählt nur dann als Fernseh-Gesicht, wenn der Bildschirm läuft: Bis eben änderte
+# sich das Bild nur innerhalb seines Rahmens (SICHT["schirm_lief_t"], gesetzt von der Gegenstands-Suche), oder es waren
+# eben noch Fernseh-Gesichter darauf, nachdem er gelaufen war.
 SCHIRM_LAEUFT_S = 90.0             # s: so lange gilt ein Bildschirm nach der letzten Änderung nur in seinem Rahmen als laufend (MESSEN)
 SCHIRM_FOLGE_S = 1800.0            # s: Fernseh-Gesichter halten ihn als laufend, solange er in dieser Zeit einmal gelaufen ist
 

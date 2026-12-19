@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """gelenke_werkstatt.py – Ablauf hinter der Dashboard-Seite „Gelenke einrichten“ (gelenke_seite.py).
 
-Angelernt wird im Dashboard, das Studio
-Antennen an den Bussen des Jetson (gelenke_jetson.py).
-
 Weg: Jetson → UART → Rückenmark (`{"t":"werkstatt",…}`, Protokoll 1.1.0 in 06_dev_handoff/05_Schnittstellen_Protokoll.md).
 Die Bein-Servos hängen am Bus des Pi; der Jetson bewegt sie nie selbst. Während der Assistent offen ist, schickt er alle 0,3 s
 `torque_off` (die Servos bleiben stromlos, außer dem einen Gelenk, das gerade langsam wackelt) und liest die Winkel mit 4 Hz (Temperatur alle 2 s).
@@ -77,6 +74,9 @@ MITTE = {"hip_yaw": ("vorn", "Die Fußspitze zeigt genau nach vorn, weder nach i
          "4": ("seite", "Von der Seite siehst du beide Finger des Greifers nebeneinander, einen vorn und einen hinten."),
          "5": ("seite", "Der Greifer ist zu, die Fingerspitzen berühren sich fast."),
          "antenne": ("vorn", "Von vorn gesehen steht die Antenne senkrecht nach oben, weder nach innen noch nach außen gekippt.")}
+# Was ein Plus an diesem Gelenk bedeutet, abgelesen am 3D-Modell (momo.xml, test_plus_richtung.py prüft jede Zeile). „Vorn“ ist dort, wo
+# Momos Gesicht ist. Die Runtime-Grundstellung (rechts +36°, links −36°) stellt die Oberschenkel nach HINTEN, die Knie bringen die
+# Unterschenkel nach vorn.
 PLUS = {
     "left_hip_yaw": ("Fußspitze dreht nach außen", "Fußspitze dreht nach innen"), "right_hip_yaw": ("Fußspitze dreht nach innen", "Fußspitze dreht nach außen"),
     "left_hip_roll": ("Bein geht nach innen zur Mitte", "Bein geht nach außen"), "right_hip_roll": ("Bein geht nach außen", "Bein geht nach innen zur Mitte"),
@@ -86,8 +86,6 @@ PLUS = {
     "neck_pitch": ("Hals kippt nach hinten", "Hals kippt nach vorn"), "head_pitch": ("Kopf schaut nach oben", "Kopf schaut nach unten"),
     "head_yaw": ("Kopf dreht nach links (von Momo aus)", "Kopf dreht nach rechts (von Momo aus)"),
     "head_roll": ("Kopf neigt nach links (von Momo aus)", "Kopf neigt nach rechts (von Momo aus)"),
-    # Arme: Achsen aus momo.xml (Arm hängt; Minus an Schulter und Ellbogen = nach vorn, Schulter seitlich Plus = weg vom Körper)
-    # Wörter nach Schulter hoch/runter, Handgelenk links/rechts, Hand auf/zu
     **{f"arm_{s}_1": ("Arm geht nach hinten", "Arm geht nach vorn hoch") for s in "lr"},
     **{f"arm_{s}_2": ("Arm geht seitlich hoch", "Arm geht runter zum Körper") for s in "lr"},
     **{f"arm_{s}_3": ("Unterarm geht runter nach hinten", "Unterarm geht hoch") for s in "lr"},
@@ -196,8 +194,7 @@ class Werkstatt:
     def _pfad(self, name): return os.path.join(self.ordner, name)
 
     def _aktiv(self, bereich):
-        """Gilt, was eingemessen ist? Der Entwurf sichert sich selbst, aber erst „Speichern“ schreibt momo_gelenke.json. Tom
-        Hals fertig eingemessen und als eingerichtet angezeigt, gelaufen ist er mit den alten Werten."""
+        """Gilt, was eingemessen ist? Der Entwurf sichert sich selbst, aber erst „Speichern“ schreibt momo_gelenke.json."""
         g = (G.lesen(self._pfad("momo_gelenke.json")) or {}).get("gelenke") or {}
         w = lambda e: [(e or {}).get(k) for k in ("richtung", "versatz_grad", "referenz_grad", "anschlag_grad", "grenze_grad", "geprueft")]
         return all(w(g.get(n)) == w(self.entwurf["gelenke"][n]) for n in BEREICHE[bereich][1])
@@ -229,8 +226,7 @@ class Werkstatt:
 
     @staticmethod
     def _plus_umrechnen(d):
-        """Entwurf von vor dem Am Oberschenkel waren vorn und hinten vertauscht, die Antwort zählt also umgekehrt. Bei den
-        übrigen Bein-Gelenken war die Frage nach der Richtung nicht eindeutig oder fehlte: neu fragen. Grenzen neu messen."""
+        """Entwurf von vor dem Update: Am Oberschenkel waren vorn und hinten vertauscht, die Antwort zählt also umgekehrt."""
         for n in G.BEINE:
             e = d["gelenke"][n]; r = e.get("richtung")
             neu = -r if n.endswith("hip_pitch") and r in (1, -1) else 1 if r in (1, -1) else r
@@ -578,8 +574,7 @@ class Werkstatt:
         return [lo + rand, hi - rand]
 
     def a_mitte_alle(self, d):
-        """Arme wie im Bild ausrichten, dann alle auf einmal auf 0 – wie die Beine. Nichts bewegt sich.
-        Die Stellung im Bild ist die Nullstellung, darum gilt sie danach auch als geprüft. Antennen genauso."""
+
         if self.bereich not in MITTE_SETZBAR or not self.jetson: return {"ok": False, "fehler": "erst den Bereich Arme oder Antennen öffnen"}
         titel = MITTE_SETZBAR[self.bereich]
         fest = ((G.lesen(self._pfad("momo_gelenke.json")) or {}).get("gelenke") or {})
@@ -731,8 +726,7 @@ class Werkstatt:
         return self._bewegen({"t": "werkstatt", "op": "anfahren", "gelenk": n, "ziel_grad": round(ziel, 1), "tempo_grad_s": 10})
 
     def a_gesten_tempo(self, d):
-        """Antennen „müssen mit Gestiken real funktionieren, also schnell laufen, also auch im Test“. Erst nach einer
-        langsamen Probefahrt je Antenne (Klemmen fällt dort ohne Schaden auf) oder wenn die Werte schon gespeichert sind."""
+
         if self.bereich != "antennen" or not self.jetson: return {"ok": False, "fehler": "erst den Bereich Antennen öffnen"}
         if G.pruefen(self._datei(), ANTENNEN): return {"ok": False, "fehler": "erst Richtung, Nullstellung und Grenzen für beide Antennen"}
         if not self.tempo_frei(): return {"ok": False, "fehler": "Erst jede Antenne einmal langsam fahren lassen."}
@@ -789,9 +783,7 @@ class Werkstatt:
         except Exception as e: self._melden(f"Antennen: {type(e).__name__}: {e}"[:120]); return False
 
     def _abschluss(self, ziel):
-        """Ist nach dem Speichern jedes Gelenk aller Bereiche geprüft, ist die Einrichtung abgeschlossen und
-        endet von selbst, sonst blieben die Beine stromlos, bis jemand oben „Servos scharf schalten“ ausstellt. Gespeichert ist sie
-        in momo_gelenke.json und im Rückenmark, gilt also auch nach einem Neustart."""
+
         g = ziel.get("gelenke") or {}
         if not all(all(((g.get(n) or {}).get("geprueft") or {}).get(s) for s in G.SCHRITTE) for w in BEREICHE.values() for n in w[1]): return False
         self.beenden(); self._melden("Einrichtung abgeschlossen. Momo kann auf der Seite Bewegung eingeschaltet werden.")

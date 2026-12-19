@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
 """controller_seite.py – Seite „Controller“ der Live-Ansicht: Xbox-Controller koppeln, jede Taste belegen, live mitsehen.
 
-„eher so hier, und dann auch alle Tasten belegen bzw. belegbar sein, wie im
-Tasten und Bezeichnungen sollten zum Controller gehören … designe einen Controller mit den Knöpfen, die wir an unserem haben“.
-
 Aufbau wie eine Belegungs-Ansicht: das Gamepad groß von vorn, links und rechts je eine Kachel pro Taste mit Linie zur Taste,
 Klick auf Kachel oder Taste öffnet die Belegung, darunter „Auf Vorgabe zurücksetzen“. Reiter: Belegung, Knüppel und
 Schultertasten (live, Achsen anlernen), Verbinden, Tabelle.
 
 Das Gamepad ist ein eigenes Modell (three.js r134 aus web/): eigene Form, Momos Gesicht auf der mittleren Taste, kein Abbild
+und kein Zeichen eines Marken-Controllers. Es hat dieselben Tasten wie der Controller in der Hand. LB/RB
 und LT/RT entstehen aus dem Umriss des Gehäuses, damit sie zur Form gehören, und tragen ihre Bezeichnung.
-Fassungen (Ringe 0,02 bis 0,03), Fuge an der Kante, Haarlinie auf der Vorderseite. Leitlinie:
-genoppte Griffflächen, geriffelte Knüppelkappen. Effekte: Tasten federn nach, eine Welle läuft um die gedrückte oder gewählte
-Taste, ein Lichtpunkt läuft die Fuge entlang, die Lichtlinie atmet, am Handy ein kurzer Stoß beim Wählen. Bei „weniger Bewegung“
-(Einstellung des Geräts) bleiben nur Leuchten und Tastenhub.
-Darum breitere Griffe, die nach unten außen laufen, Gehäuse 1,9 dick (an den Griffen bis 3,2), Deck aus dunklem Metall mit
-Zierlinie, Lichtring unter den Knüppeln. Die Schultertasten sind jetzt Teile der Gehäuseform: ein Querschnitt wird an der
-Oberkante entlanggeführt (fegen()); LB/RB liegen als Schale um die obere Ecke, LT/RT schließen dahinter als Abzüge an.
-Glanz und Spiegelungen kommen aus einer gerechneten Studio-Umgebung, nicht aus
-Bilddateien. Ein verbundener Controller bewegt das Modell live mit. Ohne WebGL bleibt der Reiter „Tabelle“.
 
 Eingebunden in momo_blick.py: Seite /controller, Daten /controller.json. Speichern und Koppeln laufen über die Aktionen der
 Einstellungen (einstellungen.aktion: werte, bt_*). Nur über Tailscale, nur nach Anmeldung.

@@ -1,5 +1,4 @@
-"""netzschutz.py – Dashboard im WLAN nur verschlüsselt (, Prüfung „Momo zum Download“: im WLAN ging das Passwort lesbar
-durchs Netz).
+"""netzschutz.py – Dashboard im WLAN nur verschlüsselt.
 
 Zwei Ports: der gewohnte (8080) und HTTPS (8443). Über Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) und vom Gerät selbst (auch Tailscale
 Serve) bleibt 8080 wie bisher: Tailscale verschlüsselt selbst (und verwirft 100.64.0.0/10 von anderen Schnittstellen; ist Tailscale aus

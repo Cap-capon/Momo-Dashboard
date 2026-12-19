@@ -45,8 +45,7 @@ sudo chmod 755 /usr/local/bin/momo-cache-frei
 echo "$NUTZER ALL=(root) NOPASSWD: /usr/local/bin/momo-cache-frei" | sudo tee /etc/sudoers.d/momo-cache-frei >/dev/null
 sudo chmod 440 /etc/sudoers.d/momo-cache-frei
 sudo visudo -cf /etc/sudoers.d/momo-cache-frei >/dev/null
-# Helfer: kalte Speicherseiten des Dienstes auf die Auslagerung (NVMe) schieben (
-# ist, wird geladen, Rest auf Speicher“). Geht für die CPU-Seite der Programme (Python, Bibliotheken, Ladereste);
+# Helfer: kalte Speicherseiten des Dienstes auf die Auslagerung (NVMe) schieben. Geht für die CPU-Seite der Programme (Python, Bibliotheken, Ladereste);
 # GPU-Speicher der Modelle lässt der Jetson nicht auslagern. Was gebraucht wird, holt der Kernel von selbst zurück.
 sudo tee /usr/local/bin/momo-auslagern >/dev/null <<'EOF2'
 #!/bin/sh
@@ -60,6 +59,9 @@ sudo chmod 755 /usr/local/bin/momo-auslagern
 echo "$NUTZER ALL=(root) NOPASSWD: /usr/local/bin/momo-auslagern" | sudo tee /etc/sudoers.d/momo-auslagern >/dev/null
 sudo chmod 440 /etc/sudoers.d/momo-auslagern
 sudo visudo -cf /etc/sudoers.d/momo-auslagern >/dev/null
+# momo-netz-neu: Netz und Tailscale neu starten, wenn der Wächter (verbindung.py) länger als 30 s kein Netz oder keinen
+# Tunnel sieht. Das Programm
+# nimmt keine Angaben entgegen; die sudo-Regel erlaubt nur genau diesen Aufruf.
 sudo tee /usr/local/bin/momo-netz-neu >/dev/null <<'EOF2'
 #!/bin/sh
 if command -v nmcli >/dev/null 2>&1; then nmcli networking off; sleep 3; nmcli networking on; sleep 8; fi
@@ -83,6 +85,9 @@ sudo chmod 755 /usr/local/bin/momo-spuren-leeren
 echo "$NUTZER ALL=(root) NOPASSWD: /usr/local/bin/momo-spuren-leeren" | sudo tee /etc/sudoers.d/momo-spuren-leeren >/dev/null
 sudo chmod 440 /etc/sudoers.d/momo-spuren-leeren
 sudo visudo -cf /etc/sudoers.d/momo-spuren-leeren >/dev/null || sudo rm -f /etc/sudoers.d/momo-spuren-leeren
+# Ohne Desktop-Oberfläche: Qwen3 + Whisper + Stimme brauchen zusammen mehr als nach dem Start frei ist;
+# die Oberfläche (Anmeldebildschirm, GNOME) belegt Speicher, den Momo nicht braucht (Gesicht läuft über USB am CrowPanel,
+# Bedienung per SSH). Zurück:  sudo systemctl set-default graphical.target && sudo reboot
 if [ "$(systemctl get-default)" = graphical.target ]; then
   vorher=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
   sudo systemctl set-default multi-user.target >/dev/null
@@ -111,10 +116,26 @@ fi
 swapon --show --noheadings | sed 's/^/  Auslagerung aktiv: /' || true
 # CSI-Kamera-Dienst aus (Jetson AI Lab „RAM Optimization“): Momos Kamera hängt an USB (V4L2), nvargus wird nicht gebraucht
 sudo systemctl disable --now nvargus-daemon.service >/dev/null 2>&1 && echo "  nvargus-daemon aus (CSI-Kamera-Dienst, nicht gebraucht)" || true
+# Leistungsmodus: Orin Nano Super braucht MAXN_SUPER (Speicher 102 statt 68 GB/s – davon hängt die Geschwindigkeit von
+# Qwen3 und der Stimme ab). NVIDIA-Forum 2026 („25W and MAXN SUPER not seen in JetPack 7.2“): Das JetPack-7.2-Image
+# lässt das Board im Nicht-Super-Modus (nur 7 W/15 W); Abhilfe laut NVIDIA: vom x86-Rechner neu flashen mit
+# BOARD=jetson-orin-nano-devkit-super. Hier nur prüfen und, wenn vorhanden, MAXN_SUPER setzen (bleibt nach Neustart).
+# Orin NX 16 GB (Modultausch): MAXN_SUPER wäre dort 40 W – laut NVIDIA-Forum muss Träger und Kühlung dafür ausgelegt sein
+# (beim Dev-Kit nicht bestätigt), dazu Akku-Laufzeit. Darum beim NX der 25-W-Modus (Wärme und Strom wie heute beim
+# Orin Nano Super). MOMO_LEISTUNG=max setzt trotzdem MAXN_SUPER.
+# Darum bleibt der
+# 25-W-Modus (CPU, Kerne, Grenzen wie bisher), nur die GPU darf höher takten: MOMO_GPU_MHZ, Vorgabe 816 (MESSEN: Whisper-Zeit und Watt
+# im Dashboard; gerechnet 1,3 s × 1173 / 816 ≈ 1,9 s je Satz). MOMO_GPU_MHZ=0 lässt die Grenze des Modus, MOMO_LEISTUNG=max setzt
+# MAXN_SUPER. Gesetzt wird beim Start vom Dienst momo-vorbereiten (/opt/momo/takt_setzen.sh) und hier sofort.
 if command -v nvpmodel >/dev/null; then
   modul=$(tr -d '\0' </proc/device-tree/model 2>/dev/null || echo "?")
   ziel=MAXN_SUPER
   if echo "$modul" | grep -qi "orin nx" && [ "${MOMO_LEISTUNG:-}" != max ]; then ziel=25W; fi
+  # Modi direkt aus der NVIDIA-Konfiguration lesen.
+  # /etc/nvpmodel.conf ist normal ein Verweis auf /etc/nvpmodel/nvpmodel_p3767_<SKU>[_super].conf; fehlt er, passende suchen.
+  # Modultausch Nano → NX: Der Verweis bleibt nach dem Tausch auf der Nano-Konfiguration (p3767_0003) stehen,
+  # das NX (p3767-0000) liefe dann mit falschen Leistungsmodi. Darum prüfen, ob der Verweis zum eingesteckten Modul passt.
+  # Das Dev-Kit-Modul p3767-0005 nutzt die Konfiguration von 0003.
   sku=$(tr '\0' '\n' </proc/device-tree/compatible 2>/dev/null | grep -oE 'p3767-[0-9]{4}' | head -1 | tr - _) || true
   [ "$sku" = p3767_0005 ] && sku=p3767_0003
   # NX auch an der Modulnummer erkennen (0000 = NX 16 GB, 0001 = NX 8 GB), falls der Modellname „Orin NX“ nicht enthält
@@ -123,6 +144,7 @@ if command -v nvpmodel >/dev/null; then
   # neu verweisen, wenn die Datei fehlt, nicht zum Modul passt oder (bei Super-Board) nicht die Super-Datei ist
   super_soll=""; grep -q super /etc/nv_boot_control.conf 2>/dev/null && [ -f "/etc/nvpmodel/nvpmodel_${sku}_super.conf" ] && super_soll=1
   if [ ! -f "$conf" ] || { [ -n "$sku" ] && ! echo "$conf" | grep -q "nvpmodel_${sku}[._]"; } || { [ -n "$super_soll" ] && ! echo "$conf" | grep -q "_super\.conf$"; }; then
+    # Super-Konfiguration zuerst
     passend=$(ls /etc/nvpmodel/nvpmodel_${sku:-p3767}_super.conf 2>/dev/null | head -1) || true
     [ -n "$passend" ] || passend=$(ls /etc/nvpmodel/nvpmodel_${sku:-p3767}*.conf 2>/dev/null | head -1) || true
     if [ -n "$passend" ]; then
@@ -160,6 +182,8 @@ if command -v nvpmodel >/dev/null; then
     fi
   fi
 fi
+# Mittelweg beim Orin NX: GPU-Grenze im 25-W-Modus anheben. Das Skript nimmt den höchsten Takt der Hardware, der nicht
+# über dem Wunsch liegt; ohne Datei /opt/momo/gpu_max_mhz ändert es nichts.
 sudo mkdir -p /opt/momo
 sudo tee /opt/momo/takt_setzen.sh >/dev/null <<'TAKT_EOF'
 #!/bin/sh
@@ -251,6 +275,10 @@ if ! /opt/momo/venv_vi/bin/python -c "import vieneu" 2>/dev/null; then
     || echo " !! vietnamesische Stimme nicht installiert – diese Zeilen für die Fehlersuche aufheben; Momo spricht weiter nur Deutsch"
 fi
 mkdir -p /opt/momo/modelle/vi
+# Internetsuche: eigene SearXNG-Instanz auf dem Roboter. Ohne Docker, in eigener Python-Umgebung (/opt/momo/venv_suche, ≈ 135 MB), als Dienst momo-suche, nur auf
+# 127.0.0.1:8888 erreichbar. SearXNG fragt mehrere Suchmaschinen ab und gibt die Treffer ohne Konto und ohne Schlüssel zurück.
+# Momo schickt nur den Suchbegriff (Namen werden vorher geschwärzt). Fester Stand des Quelltexts: SEARX_STAND.
+# Abschalten: sudo systemctl disable --now momo-suche
 SEARX_STAND=219b63b
 if [ "${MOMO_SUCHE:-1}" = "1" ]; then
   if ! /opt/momo/venv_suche/bin/python -c "import searx" 2>/dev/null; then
@@ -266,6 +294,10 @@ if [ "${MOMO_SUCHE:-1}" = "1" ]; then
       || echo " !! Internetsuche nicht installiert – diese Zeilen für die Fehlersuche aufheben; Momo läuft ohne Suche weiter"
   fi
   if /opt/momo/venv_suche/bin/python -c "import searx" 2>/dev/null; then
+    # Stand 2: Der erste Lauf am Jetson brachte 0 Treffer; in den Voreinstellungen sind nur Brave,
+    # DuckDuckGo und „google cse“ (braucht einen Schlüssel) aktiv, Bing, Google und Qwant sind ausgeschaltet. Jetzt mehr
+    # Suchmaschinen und längere Wartezeit. Die Datei wird neu geschrieben, wenn der Stand nicht passt.
+    # Stand 3: beide wieder aus.
     if ! grep -q "momo-stand: 3" /opt/momo/suche/settings.yml 2>/dev/null; then
       cat > /opt/momo/suche/settings.yml <<EOS
 use_default_settings: true
@@ -328,6 +360,11 @@ EOS
     echo " Internetsuche: ${n:-antwortet nicht – journalctl -u momo-suche -n 30 für die Fehlersuche aufheben}"
   fi
 fi
+# Musik: ffmpeg wandelt Radio, Dateien und Lieder in Ton für den Lautsprecher; yt-dlp sucht Lieder bei
+# SoundCloud (MOMO_MUSIK_QUELLE=aus in der Dienst-Umgebung schaltet das ab, dann bleiben Radio und eigene Dateien).
+# Jetzt zählt, ob
+# ein ffmpeg MP3 lesen kann: sonst das Paket der Distribution nach /usr/bin, und wenn das auch nicht reicht, das Python-Paket
+# imageio-ffmpeg (bringt ein vollständiges ffmpeg mit). musik.py nimmt von allen das, das am meisten kann.
 ff_kann_mp3() { grep -qE '^ *D[ E]? +mp3 ' <<<"$("$1" -hide_banner -demuxers 2>/dev/null)"; }   # ohne Pipe: grep -q beendet ffmpeg vorzeitig, pipefail hielte das für „kann kein MP3“
 if ! ff_kann_mp3 ffmpeg && ! ff_kann_mp3 /usr/bin/ffmpeg; then
   echo "  das ffmpeg im Suchpfad ($(command -v ffmpeg || echo keins)) kann kein MP3 – installiere das vollständige (für Musik) …"
@@ -343,6 +380,7 @@ fi
 sudo mkdir -p /opt/momo/musik && sudo chown "$NUTZER" /opt/momo/musik
 ( cd "$(dirname "$0")" && /opt/momo/venv/bin/python -c "import musik; musik.ffmpeg_wahl()" 2>/dev/null ) || true
 echo "  Musik: ffmpeg $(command -v ffmpeg >/dev/null && echo ja || echo nein), yt-dlp $(/opt/momo/venv/bin/python -c 'import yt_dlp; print(yt_dlp.version.__version__)' 2>/dev/null || echo nein), eigene Dateien: $(ls /opt/momo/musik 2>/dev/null | wc -l)"
+# Silero VAD (2,2 MB, MIT): trennt Sprache von Geräuschen, bevor Whisper rät
 if [ ! -s /opt/momo/modelle/silero_vad.onnx ]; then
   curl -L --fail -s -o /opt/momo/modelle/silero_vad.onnx.tmp \
     "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/model.onnx" \
@@ -426,9 +464,17 @@ sudo systemctl restart momo-schalter.service
 sleep 3
 systemctl --no-pager --lines=0 status momo.service | head -5 || true
 echo
+# Schnelles Update ohne Passwort (momo_schnell.sh): momo darf genau diese Neustarts ohne Passwort, sonst nichts.
+# Dazu Momo beenden und starten: „Momo, schalt dich aus“ + Ja beendet das Programm, der Einschalt-Dienst startet es wieder.
+# Der Merker hält fest, mit welchem Stand dieser Datei eingerichtet wurde; ändert sie sich, nimmt momo_update.sh den vollen Weg.
 echo "$NUTZER ALL=(root) NOPASSWD: /usr/bin/systemctl restart momo, /usr/bin/systemctl restart momo-suche, /usr/bin/systemctl restart momo-schalter, /usr/bin/systemctl stop momo, /usr/bin/systemctl start momo" | sudo tee /etc/sudoers.d/momo-neustart >/dev/null
 sudo chmod 440 /etc/sudoers.d/momo-neustart
 sudo visudo -cf /etc/sudoers.d/momo-neustart >/dev/null || sudo rm -f /etc/sudoers.d/momo-neustart
+# Einstellungen der Live-Ansicht: WLAN wechseln, Bluetooth-Controller, sichere Adresse.
+# - WLAN: momo darf ohne Passwort genau das Hilfsskript momo-wlan-verbinden (Seite Einstellungen, Feld Netz). Es prüft Netzname
+#   und Passwort selbst und ruft nur „nmcli device wifi connect <Netz> [password <Passwort>]“ auf; das Passwort kommt über
+#   stdin, nicht über die Befehlszeile.
+# - Bluetooth-Controller: Gruppe bluetooth (koppeln mit bluetoothctl) und input (Tasten lesen, /dev/input/js0).
 sudo tee /usr/local/sbin/momo-wlan-verbinden >/dev/null <<'WLAN'
 #!/usr/bin/env bash
 # Momo: mit einem WLAN verbinden (Dashboard, Seite Einstellungen). Aufruf: momo-wlan-verbinden <Netzname>, Passwort auf stdin.
@@ -452,6 +498,13 @@ sudo visudo -cf /etc/sudoers.d/momo-wlan >/dev/null || sudo rm -f /etc/sudoers.d
 for g in bluetooth input; do getent group "$g" >/dev/null && sudo usermod -aG "$g" "$NUTZER" || true; done
 if command -v bluetoothctl >/dev/null; then echo "  Bluetooth: $(bluetoothctl show 2>/dev/null | grep -c Controller) Funkmodul(e) gefunden"   # MESSEN: 0 = Jetson hat kein Bluetooth an
 else echo "  Bluetooth: bluetoothctl fehlt (sudo apt-get install -y bluez), Controller koppeln geht dann nicht"; fi
+# - Xbox-Controller über Bluetooth LE. Zwei Dinge, beide nur für den Controller:
+#   (1) Kernel-Bausteine uhid und joydev laden, jetzt und bei jedem Start. Ohne joydev gibt es kein /dev/input/js0. Fehlt ein
+#       Baustein im Kernel, bleibt der Aufruf ohne Wirkung; die Seite „Controller“, Knopf „Diagnose“, zeigt es an.
+#   (2) /etc/bluetooth/main.conf, Abschnitt [General]: Privacy = device, JustWorksRepairing = confirm, FastConnectable = true.
+#       Quelle: xpadneo, docs/TROUBLESHOOTING.md (JustWorksRepairing = confirm) und xpadneo-Meldung 295 (Privacy = device bei
+#       Controllern der Serie X|S). Nur Einträge, die noch nicht gesetzt sind; die Datei von vorher bleibt als main.conf.vor-momo
+#       liegen.
 for m in uhid joydev; do sudo modprobe "$m" 2>/dev/null || true; done
 printf 'uhid\njoydev\n' | sudo tee /etc/modules-load.d/momo-controller.conf >/dev/null
 if [ -f /etc/bluetooth/main.conf ]; then
@@ -474,6 +527,9 @@ else:
 PYEOF
   if [ "$BT_VORHER" != "$(md5sum /etc/bluetooth/main.conf | cut -d' ' -f1)" ]; then sudo systemctl restart bluetooth || true; sleep 2; fi
 fi
+# - Sichere Adresse (https) über Tailscale Serve: nötig für die Spracheingabe am Handy (der Browser gibt das Mikrofon nur über
+#   https frei). Tailscale stellt das Zertifikat aus, sobald im Tailnet „HTTPS Certificates“ eingeschaltet ist (Verwaltung, DNS).
+#   Ist es das nicht, bricht der Versuch nach 20 s ab und es bleibt bei http://…:8080.
 if command -v tailscale >/dev/null; then
   if sudo timeout 20 tailscale serve --bg --https=443 http://127.0.0.1:8080 >/tmp/momo_serve.txt 2>&1 </dev/null; then
     echo "  Sichere Adresse: $(tailscale serve status 2>/dev/null | grep -o 'https://[^ ]*ts\.net' | head -1)"
@@ -482,6 +538,8 @@ if command -v tailscale >/dev/null; then
     echo "  dann dieses Skript noch einmal (momo_update.sh --voll). Meldung: $(head -c 200 /tmp/momo_serve.txt | tr '\n' ' ')"
   fi
 fi
+# Schutz im Netz:
+# - HTTPS für das Dashboard im WLAN (netzschutz.py): das Zertifikat erzeugt Momo beim ersten Start selbst in /opt/momo/tls.
 sudo install -d -m 700 -o "$NUTZER" /opt/momo/tls
 # - Firewall (momo_firewall.sh → /usr/local/bin/momo-firewall): erst zur Probe. momo_update.sh bestätigt sie über eine neue
 #   SSH-Verbindung; kommt die nicht zustande, nimmt der Jetson sie nach 5 Minuten von selbst zurück. Von Hand: sudo momo-firewall aus

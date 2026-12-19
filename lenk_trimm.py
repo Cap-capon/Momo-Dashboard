@@ -1,7 +1,6 @@
 """Lenk-Ausgleich beim Geradeauslaufen: fester wz-Wert je Tempo, auf den Fahrbefehl addiert, bevor er zum Rückenmark geht.
 
-(Stelllatenz), darum gibt es keine Vorgabe ungleich 0: eingemessen wird auf der Seite „Bewegung“, Anleitung in
-, Abschnitt 4.
+Die Lauf-Policy dreht beim Vorwärtsgehen langsam nach rechts weg.
 
 Nur im Modus walk und nur vorwärts: rückwärts ist die Drift nicht gemessen, im Stand und beim Drehen auf der Stelle gibt es
 keine. Unter dem kleinsten Tempo läuft der Wert linear auf 0, damit er beim Anfahren nicht springt; über dem größten bleibt er.

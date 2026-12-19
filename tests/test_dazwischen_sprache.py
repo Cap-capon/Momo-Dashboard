@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Dazwischenreden Pegel- und Tonhöhen-Treffer zählen nur mit Sprache im Mikrofon (Lüfter/Servos in Momos Pausen lösten aus).
-Nachbildung mit echtem Silero-Modell: Mac 09_code/inbetriebnahme (Projektdateien jetson_arbeit/sim_dazwischen.py): alt 40/40 Fehlalarme
-bei Servo-/Lüfterlärm während der Antwort, neu 0/40; Einwurf erkannt 37/40 (−10 dB), 23/24 (−14 dB, Echo −12 dB)."""
+"""Dazwischenreden Pegel- und Tonhöhen-Treffer zählen nur mit Sprache im Mikrofon (Lüfter/Servos in Momos Pausen lösten aus)."""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))

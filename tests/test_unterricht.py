@@ -33,15 +33,15 @@ class Antwort:
 ANFRAGEN, ANTWORTEN = [], []
 g.fern_gehirn = lambda *a, **k: {"NAME": "x", "MODELL": "y"}
 g._fern_anfrage = lambda q, body, timeout=8: (ANFRAGEN.append(body), Antwort(ANTWORTEN.pop(0) if ANTWORTEN else "Gut. <en>Hello</en>\n[neu: ]"))[1]
-g.UNTERRICHT_AN = True; g.SEHEN = types.SimpleNamespace(SICHT={"person": "Steffen", "gesicht": True})
+g.UNTERRICHT_AN = True; g.SEHEN = types.SimpleNamespace(SICHT={"person": "Tom", "gesicht": True})
 
 
 def momo(stand=None):
     ANFRAGEN.clear(); ANTWORTEN.clear(); H.AKTIV, H.ZIEL = "de", ""; H.LETZTE.clear()
     g.LERNSTAND = U.Lernstand(os.path.join(tempfile.mkdtemp(), "l.json"))
-    for k, v in (stand or {}).items(): g.LERNSTAND.setzen("Steffen", "en", **{k: v})
+    for k, v in (stand or {}).items(): g.LERNSTAND.setzen("Tom", "en", **{k: v})
     m = types.SimpleNamespace(gast=False, lektion=None, dialog=None, stimme=Stimme(), denkt=threading.Lock(), g=types.SimpleNamespace(zeige=lambda *a, **k: None), erlebnis=lambda *a, **k: False,
-                              spricht=None, _auftakt=None, nur_text=lambda: False, stimme_satz=("Steffen", time.time()), stimme_person=("Steffen", .9, time.time()), kann_vi=lambda: True,
+                              spricht=None, _auftakt=None, nur_text=lambda: False, stimme_satz=("Tom", time.time()), stimme_person=("Tom", .9, time.time()), kann_vi=lambda: True,
                               rede_sprache="de", sprache_fest=False, in_antwort=False, bockig_seit=None, gesagt=[])
     m.sprechen = lambda t, **k: m.gesagt.append(t)
     for n in dir(g.Momo):
@@ -67,11 +67,11 @@ check("„Hi, Momo.“ und Nachsprechen lösen keine Probe aus", sag(m, "Hi, Mom
 print("Probe vor dem Aufstieg")
 frage("What did you do today?"); n = sag(m, "I am Stephen. Can you speak English to me?", "en"); a = ANFRAGEN[-1]["messages"]
 check("ganzer eigener Satz: Stufe bleibt, zwei Fragen auf der höheren Stufe", n == "anfaenger" and m.lektion["pruefung"]["von"] == 2 and "Fortgeschritten" in a[0]["content"] and "Kurze Probe, Frage 1" in a[-1]["content"], a[-1])
-check("er sagt an, dass er kurz testet; kein Übungswort zum Nachsprechen", U.PROBE_START in [x[2] for x in m.stimme.raus] and H.ZIEL == "" and g.LERNSTAND.holen("Steffen", "en")["niveau"] == "anfaenger", m.stimme.raus)
+check("er sagt an, dass er kurz testet; kein Übungswort zum Nachsprechen", U.PROBE_START in [x[2] for x in m.stimme.raus] and H.ZIEL == "" and g.LERNSTAND.holen("Tom", "en")["niveau"] == "anfaenger", m.stimme.raus)
 ANTWORTEN.append("ja"); frage("Why do you build robots?"); n = sag(m, "Today I was working on my robot Momo", "en")
 check("erste Antwort gut: zweite Frage, noch kein Aufstieg", n == "anfaenger" and "Frage 2" in ANFRAGEN[-1]["messages"][-1]["content"], m.lektion)
 ANTWORTEN.append("ja"); frage(); n = sag(m, "Because I think robots are great for kids", "en")
-check("beide gut: zwei Stufen auf einmal, Tempo normal, gespeichert, angesagt", n == "fortgeschritten" and m.lektion["tempo"] == 1.0 and g.LERNSTAND.holen("Steffen", "en")["niveau"] == n and not m.lektion["pruefung"]
+check("beide gut: zwei Stufen auf einmal, Tempo normal, gespeichert, angesagt", n == "fortgeschritten" and m.lektion["tempo"] == 1.0 and g.LERNSTAND.holen("Tom", "en")["niveau"] == n and not m.lektion["pruefung"]
       and "Geschafft! Ab jetzt unterhalten wir uns auf Englisch." in [x[2] for x in m.stimme.raus], m.stimme.raus)
 sag(m, "Yes of course", "en"); check("die Ansage kommt nur einmal", len([x for x in m.stimme.raus if "Geschafft" in x[2]]) == 1)
 def probe(a1, u1="ja", a2=None, u2="ja", sp="en"):
@@ -88,7 +88,7 @@ n, m = probe("I like robots", "ja", "I play with my robot every single day"); ch
 n, m = probe("What do you like to do?"); check("nur die Frage nachgesprochen: nicht bestanden", n == "anfaenger")
 n, m = probe("I don't understand that question", "ja"); check("„I don't understand“ stuft nicht hoch und nicht zurück", n == "anfaenger")
 print("Regeln")
-m = stunde("fortgeschritten"); ANTWORTEN += ["That's amazing, Steffen! <en>What kind of robot is it?</en> Das ist gut.\n[neu: ]"]
+m = stunde("fortgeschritten"); ANTWORTEN += ["That's amazing, Tom! <en>What kind of robot is it?</en> Das ist gut.\n[neu: ]"]
 e1 = sag(m, "I have been building a robot for many months and it is finally about to walk", "en")
 check("Muttersprache nie von allein (Momo verbessert weiter)", e1 == "fortgeschritten" and not m.lektion.get("pruefung"), e1)
 check("Englisch ohne Marke spricht die englische Stimme, Deutsch die deutsche", [x[0] for x in m.stimme.raus[-3:]] == ["en", "en", "de"], m.stimme.raus)
@@ -98,11 +98,11 @@ check("zwei kurze eigene Sätze: Probe mit einer Frage", m.lektion["pruefung"] a
 ANTWORTEN.append("ja"); check("eine gute Antwort genügt für Grundkenntnisse", sag(m, "I like my dog", "en") == "mittel")
 check("Deutsch zwischendurch stuft nicht zurück", sag(m, "Was heißt das auf Deutsch?") == "mittel")
 check("[neu: …] wird nie gesprochen", not any("neu:" in x[2] for x in m.stimme.raus), m.stimme.raus)
-m = momo({"niveau": "anfaenger"}); g.LERNSTAND.gelernt("Steffen", "en", ["hello = hallo", "hi = hallo"]); sag(m, "Lass uns Englisch lernen"); w0 = list(m.lektion["wdh"]); sag(m, "I already know these words, can we talk?", "en")
+m = momo({"niveau": "anfaenger"}); g.LERNSTAND.gelernt("Tom", "en", ["hello = hallo", "hi = hallo"]); sag(m, "Lass uns Englisch lernen"); w0 = list(m.lektion["wdh"]); sag(m, "I already know these words, can we talk?", "en")
 check("mitten im Wörter-Wiederholen: Probe statt weiterer Wörter", w0 and m.lektion["pruefung"] and not m.lektion["wdh"], w0)
-check("beim Deutschlernen und auf Spanisch geht es auch", U.niveau_neu("anfaenger", "", U.eigene_worte("Me llamo Steffen y trabajo con robots", "es", "Hola", "es")) == "mittel")
+check("beim Deutschlernen und auf Spanisch geht es auch", U.niveau_neu("anfaenger", "", U.eigene_worte("Me llamo Tom y trabajo con robots", "es", "Hola", "es")) == "mittel")
 m.spricht = types.SimpleNamespace(is_set=lambda: False); m.regt = lambda *a: None; m.bereit = threading.Event(); m.bereit.set(); m.ruhe_bis = m.frisch_wach = 0; m.gegruesst = {}; v = len(m.gesagt)
-g.Momo.begegnung(m, "Steffen"); check("keine neue Begrüßung mitten im Unterricht", len(m.gesagt) == v)
+g.Momo.begegnung(m, "Tom"); check("keine neue Begrüßung mitten im Unterricht", len(m.gesagt) == v)
 print("Hören")
 rufe = []
 

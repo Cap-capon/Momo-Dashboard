@@ -9,7 +9,7 @@ SCHLAF_NACH ohne Person, Stimme und Berührung ein. Wach wird er durch ein Gesic
 wer das ist), Berührung (ganz), Bewegung im Bild oder ein Geräusch (halb: schaut, hört, schläft nach HALBWACH wieder ein).
 Erkennen: Gesicht (sehen.py, SFace) und Stimme (stimmerkennung.py, WeSpeaker), beides CPU, nur mit Einwilligung.
 Messwerte (nur Zahlen, keine Inhalte): /opt/momo/messwerte.jsonl, Auswertung mit messwerte.py.
-Wer er ist und woher er kommt: Systemanweisung unten (aus 03_copy/Charakter_Vorlage.md).
+Wer er ist und woher er kommt: Systemanweisung unten.
 Gedächtnis: /opt/momo/gedaechtnis/momo.db (SQLite, bleibt auf dem Roboter). Merken nur mit Zustimmung,
             --gast = Gäste-Modus, speichert nichts und liest keine Personendaten vor.
 Weckwort: Er antwortet, wenn „Momo“ im Satz vorkommt, danach 10 s lang auch ohne Namen (Gespräch läuft).
@@ -203,30 +203,32 @@ def messen(art, **werte):
 LLAMA = "/opt/momo/llama.cpp/build/bin/llama-server"
 LLM_QWEN = "/opt/momo/modelle/Qwen3-4B-Q4_K_M.gguf"
 # Rede-Gehirn Gemma 4 E2B. Vergleich im Container
-# mit denselben 12 Sätzen : erkennt Verhörtes, nutzt das Gedächtnis, Sachfragen richtig, Name
+# mit denselben 12 Sätzen: erkennt Verhörtes, nutzt das Gedächtnis, Sachfragen richtig, Name
 # richtig, 2,9-mal so schnell wie Qwen3-4B. Liegt die Datei nicht da oder startet sie nicht, redet Momo weiter mit Qwen3-4B.
 # MOMO_REDEGEHIRN=qwen schaltet zurück.
 LLM_GEMMA = "/opt/momo/modelle/gemma-4-E2B_q4_0-it.gguf"
 REDEGEHIRN = os.environ.get("MOMO_REDEGEHIRN", "gemma")
 LLM = LLM_GEMMA if REDEGEHIRN != "qwen" and os.path.exists(LLM_GEMMA) else LLM_QWEN
 BEDARF_GEMMA_MEHR = 900            # MB mehr als Qwen3-4B (Datei 3,12 statt 2,33 GiB); MESSEN am Jetson
-# Gehirn, das auch Bilder versteht (– die Gegenstands-Erkennung kennt nur 80
-# Klassen). Qwen3-VL-4B ist dasselbe Sprachmodell wie Qwen3-4B plus ein „Auge“ (mmproj, 454 MB): ein Modell für Reden und
+# Gehirn, das auch Bilder versteht. Qwen3-VL-4B ist dasselbe Sprachmodell wie Qwen3-4B plus ein „Auge“ (mmproj, 454 MB): ein Modell für Reden und
 # Sehen. Liegen beide Dateien da und passt es in den Speicher, nimmt Momo dieses Gehirn. MOMO_BILDGEHIRN=0 schaltet es ab.
 LLM_BILD = "/opt/momo/modelle/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
 LLM_BILD_AUGE = "/opt/momo/modelle/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"
 BEDARF_BILD = 4000                 # MB, geschätzt (Qwen3-4B 3338 + Auge); MESSEN am Jetson
 BILD = {"an": False, "da": False, "letzter_blick": 0.0, "raum": "", "bild_bis": 0.0}   # an: Bild-Gehirn läuft gerade; da: es ist verfügbar
+# Welches Gehirn wann: Qwen3-4B redet klarer und weiß mehr („Was für Kabel?
+# Elektrisch oder Datenkabel?“, Himmel blau: „Sonnenstrahlen brechen sich in der Luft“), Qwen3-VL-4B sieht, redet aber
+# wirrer („Weil er einfach so ist – wie das Leben“). Darum „wechsel“: geredet wird mit Qwen3-4B; nur zum Hinsehen
+# („Was ist das?“, Raum ansehen) lädt Momo für kurze Zeit das Bild-Gehirn (Wechsel ≈ 7 s je Richtung, MESSEN).
+# MOMO_GEHIRN=bild: immer Bild-Gehirn; =text: nie.
 GEHIRN_MODUS = os.environ.get("MOMO_GEHIRN", "wechsel")
 GEHIRN = {"p": None, "modell": None, "l": threading.Lock()}
 BILD_HALTEN = 120                  # s bleibt das Bild-Gehirn nach einer Seh-Frage geladen (für Nachfragen)
 S_SCHAU = ["Moment, ich schau genau hin.", "Warte, ich seh mir das an.", "Zeig mal, ich schau hin.", "Sekunde, ich guck genau.", "Lass mich kurz hinsehen."]
-# Jeder Befehl bekommt eine Rückmeldung (
-# geben, wie ‚sag Bescheid, wenn du etwas brauchst‘ … er muss immer feedbacken“).
+# Jeder Befehl bekommt eine Rückmeldung.
 S_RUHE = ["Alles klar, ich bin still. Sag Momo, wenn du mich brauchst.", "Okay, ich bin leise. Sag Bescheid, wenn du etwas brauchst.",
           "Verstanden, ich halte mich zurück. Ruf mich einfach, wenn was ist."]
-# Still sein auf Zuruf, in Deutsch, Englisch und Vietnamesisch (
-# andere Wörter in Deutsch, Englisch und Vietnamesisch sollten ihn auch triggern“).
+# Still sein auf Zuruf, in Deutsch, Englisch und Vietnamesisch.
 RUHE = re.compile(
     r"\b(sei (jetzt |mal |bitte |endlich )*(still|ruhig|leise)|(still|ruhig|leise|ruhe) jetzt|halt (mal |jetzt |bitte |endlich )*(den mund|die klappe|den rand|die schnauze|die fresse)"
     r"|klappe( zu)?|schnauze|mund zu|pst+|psst+|schweig|schweige|sei schweigsam|gib (mal |jetzt |endlich )*ruhe|ruhe bitte|hör (jetzt |mal |bitte |endlich )*auf|jetzt aufhören"
@@ -235,16 +237,15 @@ RUHE = re.compile(
     r"|shut up|be quiet|quiet (now|please)|keep quiet|silence|stop talking|stop it|shush|hush|zip it|that'?s enough|enough (now|talking)|leave me alone|not now"
     # Vietnamesisch: im lặng / im đi / im mồm / yên lặng / trật tự / đừng nói nữa / thôi đi / đủ rồi
     r"|im lặng|im đi|im mồm|im miệng|yên lặng|yên nào|trật tự|đừng nói( nữa)?|thôi đi|đủ rồi|để tôi yên"
+    # Spanisch: cállate / silencio / ya basta / déjame en paz / no hables más
     r"|c[aá]llate|silencio|guarda silencio|ya basta|basta ya|d[eé]jame en paz|no hables( m[aá]s)?)\b", re.I)
 RUHE_DAUER = 600
 
 
 def ruhe_bitte(text):
-    """Gilt der Satz Momo als Bitte um Ruhe? Kurz oder mit „Momo“. Ein langer Satz ohne Namen ist Gerede im Raum: 40 machte
-    „… in die erste Scheibe. Gar nicht Siedelscheibe. Schweig!“ ihn für zehn Minuten still."""
+    """Gilt der Satz Momo als Bitte um Ruhe? Kurz oder mit „Momo“."""
     return bool(RUHE.search(text or "")) and (len(re.findall(r"\w+", text)) <= 8 or bool(re.search(r"\bmomo\b", text, re.I)))
-# Ausschalten auf Zuruf (
-# über Hey Momo, Hallo Momo oder eines der anderen Wörter“). Aus heißt: Musik aus, kein Wort mehr, keine Regung auf Gesichter,
+# Ausschalten auf Zuruf. Aus heißt: Musik aus, kein Wort mehr, keine Regung auf Gesichter,
 # Geräusche oder Fernseher, ohne Zeitgrenze. Er hört nur noch auf seinen Namen. Das Programm läuft weiter (sonst könnte er
 # „Hallo Momo“ nicht hören). Sicher geht es außerdem ohne Stimme: Knopf in der Live-Ansicht, Taste am Controller.
 # Für die Motoren bleibt der Not-Aus-Taster zuständig, nicht dieser Befehl.
@@ -284,9 +285,7 @@ def aus_gemeint(text):
 S_AUS = ["Ich schalte mich aus. Sag Hallo Momo, dann bin ich wieder da.", "Okay, ich bin dann aus. Mit Hallo Momo weckst du mich wieder.",
          "Gut, ich schalte ab. Ruf Momo, wenn du mich brauchst.", "Alles klar, ich mache aus. Hallo Momo holt mich zurück."]
 S_AN = ["Da bin ich wieder."]
-# Richtig ausschalten (
-# mehr anmachen. Also über sein Dashboard muss er eingeschaltet werden können“; Antworten 17:3x: Programm ganz beenden, nur übers
-# Dashboard wieder an, Beine stehen lassen). Nach dem Ja auf die Rückfrage beendet Momo sein Programm (systemctl stop momo): Gehirn,
+# Richtig ausschalten. Nach dem Ja auf die Rückfrage beendet Momo sein Programm (systemctl stop momo): Gehirn,
 # Whisper, Kamera, Mikrofon und Speicher sind frei, Jetson und Netz laufen weiter. Unter der Adresse des Dashboards antwortet dann
 # der Einschalt-Dienst (momo_schalter.py) mit „Momo ist aus – Einschalten“. Das Rückenmark merkt, dass kein Befehl mehr kommt, und
 # hält den Stand (Herzschlag); stromlos nur über den Not-Aus. Ist der Einschalt-Dienst nicht eingerichtet (dienst_einrichten.sh),
@@ -294,8 +293,7 @@ S_AN = ["Da bin ich wieder."]
 ECHT_AUS = os.environ.get("MOMO_ECHT_AUS", "1") == "1"
 AUS_DATEI = os.environ.get("MOMO_AUS_DATEI", "/opt/momo/wissen/aus.json")
 SCHALTER_DIENST = "/etc/systemd/system/momo-schalter.service"
-# Beim Ausschalten (
-# und auch so bleiben, erst wenn er aktiv wird, kommen die Antennen nach oben“): Gesicht „schlafend“, Eigenleben der Firmware aus
+# Beim Ausschalten: Gesicht „schlafend“, Eigenleben der Firmware aus
 # ({"t":"idle","on":false}, sonst blinzelt und wechselt das Gesicht nach 30 s ohne Gehirn von selbst), Hintergrundlicht 0. Antennen in
 # die Endstellung der Geste „Einschlafen“ (gesten.py: „Antennen ganz unten“), Drehmoment bleibt an: die Servos halten die Stellung
 # auch ohne Programm. Beim nächsten Start setzt Koerper Licht und Eigenleben zurück, der Start-Schritt hält die Antennen unten,
@@ -323,16 +321,16 @@ def programm_beenden(wie):
     except OSError as e: print("  Ausschalten: aus.json nicht geschrieben –", repr(e)[:80])
     print(f"  Ausschalten: Programm wird beendet ({wie}); einschalten über das Dashboard", flush=True); E("zustand", "aus (Programm beendet)")
     subprocess.Popen(["sudo", "-n", "/usr/bin/systemctl", "stop", "momo"])
-# Ausschalten in zwei Schritten (
-# schalte dich aus. Er fragt dann, ob er sich abschalten soll, und bekommt dann ein weiteres Feedback – nicht, dass er sich abschaltet,
-# nur weil er etwas gehört hat. Er muss dabei definitiv angesprochen werden und eine Bestätigung bekommen, wie eine Art 2-Faktor“).
-# Löst die Regel vom 14.11. („Momo, aus“ wirkt sofort) ab. Schritt 1: der Befehl mit „Momo“ im Satz (getippt gilt als angesprochen).
-# Schritt 2: ein klares Ja innerhalb von AUS_FRAGE_S. Alles andere: er bleibt an.
+# Ausschalten in zwei Schritten.
 AUS_VORBEHALT = re.compile(r"\b(aber|später|gleich|noch nicht|nicht|erst|warte|moment|vielleicht)\b", re.I)      # „Ja, aber erst später“: kein Ja
 AUS_FRAGE_S = 30.0
 S_AUS_FRAGE = ["Soll ich mich wirklich ausschalten? Sag Ja oder Nein.", "Ich soll mich ausschalten, richtig? Sag bitte Ja oder Nein.", "Wirklich ausschalten? Ja oder Nein."]
 S_AUS_BLEIBT = ["Okay, ich bleibe an.", "Gut, dann bleibe ich wach.", "Alles klar, ich bleibe da."]
 S_AUS_NOCHMAL = ["Ich habe dich nicht sicher verstanden. Soll ich mich ausschalten? Sag laut Ja oder Nein."]
+# Fernseher, Video, Radio. Merkmal: mehrere Sätze fremder Stimmen kurz nacheinander, die nicht an
+# ihn gehen, während ihn niemand ansieht. Dann hört er nur mit (und merkt sich Wichtiges), bis MEDIEN_HALTEN s Ruhe war.
+# In der Zeit antwortet er nur, wenn sein Name am Anfang oder Ende des Satzes steht oder eine bekannte Stimme bzw. ein Blick
+# dazukommt. Zahlen MESSEN am Gerät.
 MEDIEN_SAETZE, MEDIEN_FENSTER, MEDIEN_HALTEN = 3, 75.0, 90.0
 MEDIEN_SCHIRM_S = 600.0
 
@@ -478,6 +476,7 @@ def kennenlern_offen(momo):
     return bool((momo.merken_frage and jetzt - momo.merken_frage[1] < 90) or jetzt - getattr(momo, "name_gefragt_t", 0) < 60)
 
 
+# Telefonat.
 TELEFON_SATZ = re.compile(r"\b(ich telefonier\w*|telefonier\w* (gerade|grad|kurz|jetzt)|(ich )?bin (gerade |grad |kurz |jetzt )?am telefon(ieren)?"
                           r"|ich (muss|geh|gehe) (mal |kurz |jetzt |gerade )*(telefonieren|ans telefon|ran)|(ich )?(hab|habe) (gerade |grad |jetzt )?(einen |ein )?(anruf|telefonat)"
                           r"|(das )?telefon klingelt|(mein )?handy klingelt)\b", re.I)
@@ -490,17 +489,14 @@ TELEFON_GESPRAECH_S = 45.0                 # s nach Momos letzter Antwort: Gespr
 TELEFON_SAETZE, TELEFON_FENSTER = 2, 60.0  # so viele Sätze ohne Ansprache in so vielen s (mit Handy im Bild) = Telefonat
 
 
+# Anruf annehmen klingt so
 TELEFON_ANFANG = re.compile(r"^\W*(ja,?\s+)?hallo\s*\?|\bich bin'?s\b|\bhallo,?\s+hier\s+(ist|spricht)\b|\bwer ist (da|dran)\s*\?|^\W*(ja,?\s+)?\w+ hier,?\s+hallo\b", re.I)
 
 
 def telefon_zeichen(text, handy_da, angesprochen, schaut, woerter, klingel=False, im_gespraech=False):
     """Spricht gerade jemand ins Telefon? Nicht, wenn Momo mit Namen oder Blick angesprochen ist. Ja, wenn der Satz wie das Annehmen
     eines Anrufs klingt und eben ein Handy im Bild war oder ein Klingelton zu hören war, oder wenn eben ein Handy im Bild war und ein
-    Satz mit mindestens zwei Wörtern ohne Ansprache kommt.
-    Satz wurde ignoriert.
-    Antwort ging der Telefon-Modus an und 5 Sätze wurden ignoriert. Läuft das
-    Gespräch mit Momo (letzte Antwort vor weniger als TELEFON_GESPRAECH_S), schaltet nichts von selbst auf Telefonat; „Momo, ich telefoniere“
-    geht weiter."""
+    Satz mit mindestens zwei Wörtern ohne Ansprache kommt."""
     if angesprochen or schaut or im_gespraech or not text: return None
     if TELEFON_ANFANG.search(text) and (handy_da or klingel): return "Anruf angenommen"
     if handy_da and woerter >= 2: return "Handy im Bild"
@@ -525,8 +521,7 @@ def telefon_notiz(wer, t0, t1):
 
 def vokativ(text):
     """Wird Momo angesprochen („Momo, …“, „Hey Momo …“, „…, Momo?“, „Sag mal, Momo, …“) oder nur über ihn gesprochen („Ich hab Momo gestern
-    die Front angeschraubt“)? Angesprochen: der Name unter den ersten oder letzten zwei Wörtern oder durch Satzzeichen abgesetzt.
-    Simulation B3: der erwähnte Name galt als Ruf, Momo antwortete auf ein Gespräch über ihn."""
+    die Front angeschraubt“)? Angesprochen: der Name unter den ersten oder letzten zwei Wörtern oder durch Satzzeichen abgesetzt."""
     t = text or ""
     w = hoer.norm(t).split()
     if WECKWORT.search(" ".join(w[:2])) or WECKWORT.search(" ".join(w[-2:])): return True
@@ -604,6 +599,9 @@ def kulisse(momo):
     return bool(SEHEN is not None and hasattr(SEHEN, "schirm_laeuft") and SEHEN.schirm_laeuft())
 
 
+# Leise, entfernte Gespräche ausblenden. Die Sprach-Erkennung lässt solche Sprache meist gar nicht erst durch. Was durchkommt, hat jetzt einen Pegel im Protokoll, und ein Satz ohne „Momo“
+# unter LEISE_DB gilt nicht als Ansprache. Die Grenze ist vorsichtig gesetzt und noch nicht am Gerät gemessen (MESSEN): Aus den Pegeln
+# im Protokoll lässt sie sich einstellen (MOMO_LEISE_DB). Eine Antwort auf Momos eigene Frage zählt auch leise.
 LEISE_DB = float(os.environ.get("MOMO_LEISE_DB", "-50"))
 
 
@@ -617,9 +615,7 @@ def satz_pegel(pcm):
     return float(20 * np.log10(np.sqrt((o ** 2).mean()) + 1e-9))
 
 
-# Lautstärke je Antwort (
-# lauter und leiser wird, zeigt mehr Emotionen. Wenn er ruft, laut, und wenn nicht, leiser. Wenn man leise mit ihm spricht, muss er auch
-# leise antworten“). Die Stimme (Pocket TTS) kennt keine Lautstärke; Momo stellt sie nach dem Sprechen ein, je Antwort ein Wert:
+# Lautstärke je Antwort. Die Stimme (Pocket TTS) kennt keine Lautstärke; Momo stellt sie nach dem Sprechen ein, je Antwort ein Wert:
 # normal 0,75 (damit nach oben Platz ist), ein Ruf oder Begeisterung bis 1,0, traurig, müde, nachdenklich leiser. Spricht ein Mensch
 # nah vor ihm deutlich leiser als sonst, antwortet er leise. Ist der Mensch weit weg, ist sein Ton am Mikrofon auch leise: darum zählt
 # „leise“ nur, wenn ein Gesicht nah vor der Kamera ist. Die Stufe aus „Sprich leise“ gilt zusätzlich. Die Werte sind gesetzt, nicht
@@ -645,7 +641,7 @@ def sprech_dynamik(text, ausdruck=None, pegel=None, mittel=None, nah=False):
 
 
 def ruf_satz(text):
-    """Läuft ein Fernseher, hängt an einem gerufenen Satz oft Fernseh-Sprache davor und dahinter (der Abschnitt endet erst nach 0,6 s
+    """Läuft ein Fernseher, hängt an einem gerufenen Satz oft Fernseh-Sprache davor und dahinter.
     Hat der Text mehrere Sätze und steht in einem „Momo“ am Anfang oder Ende, zählt nur dieser Satz; ist er nur der Name („Momo?“),
     der nächste dazu. Sonst bleibt der Text, wie er ist."""
     teile = [x for x in re.split(r"(?<=[.!?…])\s+", (text or "").strip()) if x]
@@ -671,9 +667,9 @@ SCHLAF_BITTE = re.compile(
     r"|go to sleep|go to bed|sleep now|good night|lie down|nap time|bed ?time|take a nap|close your eyes"
     # Vietnamesisch: đi ngủ / ngủ đi / chúc ngủ ngon / nằm xuống / nhắm mắt lại
     r"|đi ngủ( đi)?|ngủ đi|chúc ngủ ngon|ngủ ngon|nằm xuống|nhắm mắt( lại)?"
+    # Spanisch
     r"|vete a dormir|a dormir|du[eé]rmete|buenas noches|acu[eé]state|cierra los ojos|hora de dormir)\b", re.I)
-# Mimik auf Zuruf (
-# die er kann. Aktuell ignoriert er sowas.“). (Ausdruck, Wörter, wie Momo es nennt)
+# Mimik auf Zuruf. (Ausdruck, Wörter, wie Momo es nennt)
 MIMIK = [("schmollen", r"schmoll\w*|beleidigte[sn]|eingeschnappt|sulk\w*|pout\w*", "beleidigt"), ("wuetend", r"böse|wütend|sauer|grimmig|zornig|ärgerlich|angry|mad|grumpy|giận|tức giận", "böse"), ("traurig", r"traurig|betrübt|wein\w*|sad|cry|buồn", "traurig"),
          ("lachen", r"lach\w*|laugh\w*|cười", "lachend"), ("kichern", r"kicher\w*", "kichernd"),
          ("freude", r"fröhlich|glücklich|freundlich|lächel\w*|freu dich|happy|smile|vui", "fröhlich"), ("neugierig", r"neugierig|curious|tò mò", "neugierig"),
@@ -685,8 +681,6 @@ MIMIK = [("schmollen", r"schmoll\w*|beleidigte[sn]|eingeschnappt|sulk\w*|pout\w*
          ("verschmitzt", r"verschmitzt|schelmisch|listig", "verschmitzt"), ("konzentriert", r"konzentriert", "konzentriert"),
          ("schuechtern", r"schüchtern", "schüchtern"), ("staunend", r"staun\w*", "staunend"), ("erleichtert", r"erleichtert", "erleichtert"),
          ("frech", r"frech", "frech"), ("entschlossen", r"entschlossen|mutig", "entschlossen"), ("wachsam", r"wachsam|aufmerksam", "wachsam"),
-         # zehn neue Ausdrücke. Nur die gebeugte Form („ein besorgtes Gesicht“), damit „ich hab Brot besorgt“, „sei nicht
-         # enttäuscht“ oder „mir ist schwindelig“ kein Gesicht auslösen.
          ("mitfuehlend", r"mitfühlend|mitleidig|tröstend|verständnisvoll", "mitfühlend"), ("besorgt", r"besorgte[sn]|sorgenvoll|worried", "besorgt"),
          ("geruehrt", r"gerührte[sn]|touched", "gerührt"), ("enttaeuscht", r"enttäuschte[sn]|disappointed", "enttäuscht"),
          ("genervt", r"genervte[sn]|augenroll\w*|(?:mit den )?augen roll\w*|roll\w* (?:mal |bitte )?(?:mit den|die) augen|annoyed", "genervt"),
@@ -709,8 +703,7 @@ def mimik(text):
     return None
 
 
-# Reaktionen, wenn jemand da ist, aber nicht mit Momo redet (
-# schmollen oder andere Überraschungen bringen. Er muss Reaktionen liefern, sonst machen die Mimiken keinen Sinn“).
+# Reaktionen, wenn jemand da ist, aber nicht mit Momo redet.
 # Stumm: Gesicht, Blick, Antennen. Gesprochen wird nur beim Schmollen, höchstens alle SCHMOLL_PAUSE Sekunden.
 REAKTIONEN = os.environ.get("MOMO_REAKTIONEN", "1") != "0"
 REAKT_AB = 25.0                            # s unbeachtet, dann beginnt er zu reagieren
@@ -718,10 +711,10 @@ REAKT_TAKT = (18, 40)                      # s zwischen zwei Reaktionen (zufäll
 REAKT_BLICK = ["zwinkern", "verschmitzt", "neugierig", "freude", "frech", "staunend", "kichern"]     # er wird angesehen
 REAKT_NEBENBEI = ["suchend", "neugierig", "skeptisch", "wachsam", "nachdenklich", "zuhoeren"]        # jemand da, schaut woanders hin
 # Ausdruck: (s, danach). „skeptisch“ und „verwirrt“ zeigen das rechte Auge halb geschlossen und blieben stehen, bis etwas anderes kam.
-# „zwinkern“ und „frech“ (bei jedem Witz) zwinkerten bei jedem Auffrischen (GESICHT_AUFFRISCHEN) von Neuem (
-# so lange , dann bleibt immer ein auge zu“).
+# „zwinkern“ und „frech“ (bei jedem Witz) zwinkerten bei jedem Auffrischen (GESICHT_AUFFRISCHEN) von Neuem.
 KURZ_ZEIGEN = {"skeptisch": (3.0, "neutral"), "verwirrt": (4.0, "neutral"), "zwinkern": (1.6, "freude"), "frech": (3.0, "freude")}
 ZWINKER_S = 0.7                            # so lange bleibt ein Auge zu. MESSEN am Display
+# Schmollen und Beleidigtsein zeigt er auch danach.
 REAKT_SCHMOLL = ["schmollen", "schmollen", "skeptisch"]      # „schmollen“ gibt es ab Firmware 3.6.0 des Displays, davor zeigt es „traurig“ (ausdruck_fuer)
 SCHMOLL_ZEIGEN_S = 180.0
 REAKT_LANGE = ["gelangweilt", "muede", "traurig", "skeptisch", "enttaeuscht", "bittend"]                                       # lange unbeachtet
@@ -743,8 +736,7 @@ ENTSCHULDIGUNG = re.compile(r"\b(entschuldig\w*|tut mir leid|tschuldigung|sorry|
 BOCKIG_SCHLAF = 180                         # s bockig, dann schläft er ein
 S_BOCKIG = ["Das war nicht nett. Ich rede jetzt nicht mehr mit dir."]
 S_VERSOEHNT = ["Na gut. Schon vergessen."]
-# Gewohnheiten: Momo lässt sich etwas angewöhnen (
-# übernehmen kann“). Nur von Menschen, die er kennt; steht danach bei jeder Antwort in der Lage.
+# Gewohnheiten: Momo lässt sich etwas angewöhnen. Nur von Menschen, die er kennt; steht danach bei jeder Antwort in der Lage.
 GEWOHNHEIT = re.compile(r"\b(gewöhn\w* dir (das |bitte |mal )*an|gewöhn dir ab|ab jetzt|ab sofort|von jetzt an|von nun an|in zukunft|künftig|immer wenn|jedes ?mal,? wenn"
                         r"|als gewohnheit|neue regel|ich bringe? dir (jetzt )?(was|etwas) bei|merk dir für immer)\b", re.I)
 S_GEWOHNHEIT = ["Alles klar, das mache ich ab jetzt so.", "Verstanden. Das gewöhne ich mir an."]
@@ -763,6 +755,9 @@ SCHAU = re.compile(r"was siehst du|siehst du|was ist das|was halte ich|was habe 
 LLM_KLEIN = "/opt/momo/modelle/Qwen3-1.7B-Q4_K_M.gguf"   # 8-GB-Modul, wenn 4B + Whisper + Stimme nicht passen
 RESERVE_MB = 700                           # MESSEN: so viel muss nach allem frei bleiben (Whisper rechnet zur Laufzeit nach)
 MAX_SAETZE, MAX_WOERTER = 3, 45             # so viel spricht Momo höchstens je Antwort
+# Mit dem großen Gehirn darf eine Antwort länger sein, wenn die Frage es verlangt. Die Grenze oben stammt vom kleinen Modell, das sich nicht an „kurz“ hielt; sie schnitt
+# auch dem großen jede Erklärung nach drei Sätzen ab, und seine Regel „ein bis zwei kurze Sätze“ machte daraus „Was?“ und
+# „Alles gut?“. Plaudern bleibt kurz, Wissen, Erklärungen, Rezepte, Anleitungen dürfen ausführlicher sein.
 MAX_SAETZE_GROSS, MAX_WOERTER_GROSS = int(os.environ.get("MOMO_SAETZE_GROSS", "5")), int(os.environ.get("MOMO_WOERTER_GROSS", "90"))
 HINWEIS_GROSS = (" Du denkst gerade mit deinem großen Gehirn. Fragt jemand nach Wissen, einer Erklärung, einem Rezept, einer Anleitung oder will "
                  "ausdrücklich mehr hören, antworte genau und konkret (Zahlen, Namen, Schritte) in bis zu vier Sätzen. Beim Plaudern bleibst du bei ein bis "
@@ -772,6 +767,9 @@ VERLAUF_MAX = 14 if GROSS else 6     # Nachrichten im Gesprächsverlauf (kleines
 UNBEKANNT_PAUSE = 300                       # s: unbekannte Person höchstens so oft fragen, wer sie ist
 SICHER_LOGPROB = -0.55                      # Whisper-Sicherheit, ab der ein Name oder ein „Ja“ gilt (MESSEN)
 LERN_LOGPROB = -0.3                         # MESSEN
+# Ohne „Momo“ nur klar Verstandenes beantworten: Im
+# laufenden Gespräch galten bisher auch Sätze mit Sicherheit −0,65 bis −1,05, die Antworten
+# darauf passten nicht. Mit „Momo“ im Satz, bei offener Rückfrage und bei getipptem Text bleibt es wie bisher.
 FOLGE_FRAGE_LOGPROB = -0.8                  # MESSEN: hat Momo eben gefragt, darf die Antwort etwas unsicherer sein
 
 
@@ -795,8 +793,7 @@ def vage_ohne_namen(lp, frage_zuletzt, mehrere=False, partner=False):
     """Ein Satz ohne „Momo“ im laufenden Gespräch: zu unsicher verstanden, um darauf zu antworten? (lp None = getippt oder ohne Wert)
     mehrere: mehr als ein Mensch ist da, dann reden sie oft miteinander und nicht mit Momo.
     partner: Momo hat eben (≤ PARTNER_VAGE_S) geantwortet und sein Gesprächspartner ist belegt (bekannte/gleiche Stimme oder
-    „So, man, hast noch einen?“ (-0,69, Tom im Bild, 8 s nach dem Witz) wurden mitten im Gespräch ignoriert. Dann gilt die
-    lockerere Grenze wie nach einer eigenen Frage."""
+    bekannter Mensch im Bild)."""
     return lp is not None and lp < (FOLGE_FRAGE_LOGPROB if frage_zuletzt else MEHRERE_LOGPROB if mehrere else
                                     FOLGE_FRAGE_LOGPROB if partner else SICHER_LOGPROB)
 PARTNER_VAGE_S = 30.0                       # s nach Momos letztem Satz: so lange gilt im belegten Gespräch die lockerere Grenze (MESSEN)
@@ -804,6 +801,9 @@ IM_GESPRAECH_SIEHT = 60
 IM_GESPRAECH = 90                           # s seit Momos letzter Antwort: Gespräch läuft, Begegnung nicht dazwischen
 BEDARF_4B, BEDARF_WHISPER = 3400, 1100
 L_PORT = 8179
+# 16-GB-Modul: Rede- und Seh-Modell laufen nebeneinander, das
+# Seh-Modell auf B_PORT. Dann gibt es keinen Wechsel mehr.
+# MOMO_ZWEI_GEHIRNE=0 stellt den Wechsel-Betrieb wieder her. Ungeprüft am Gerät, bis das Modul da ist: MESSEN.
 B_PORT = L_PORT + 1
 ZWEI_GEHIRNE = os.environ.get("MOMO_ZWEI_GEHIRNE", "1") != "0"
 ZWEI = {"an": False, "p": None}
@@ -821,17 +821,12 @@ def lokal_port(nachrichten=None):
     """Port des lokalen Modells für diese Anfrage: mit zwei Modellen gehen Bilder an das Seh-Modell, alles andere an das Rede-Modell."""
     return B_PORT if ZWEI["an"] and hat_bild(nachrichten) else L_PORT
 DB = "/opt/momo/gedaechtnis/momo.db"
-# Wann fühlt sich Momo angesprochen? (
-# immer, man redet mit ihm. ‚Hey Momo‘ oder ‚Momo‘ sollte ihn angesprochen fühlen lassen, ansonsten soll er zuhören, aufpassen
-# und lernen.“)  name = nur mit „Momo“, danach FOLGE s lang ohne (solange er angesehen wird oder niemanden sieht);
-# blick = wie bis 12.11.: auch ohne „Momo“, wenn ihn jemand ansieht.
 ANSPRACHE_MODUS = os.environ.get("MOMO_ANSPRACHE", "name")
-
-# Bis dahin 20 s / 30 s. Jede Antwort öffnet das Fenster neu. Läuft ein Fernseher, bleibt es bei einem Folgesatz (lauschen).
 FOLGE_FRAGE = float(os.environ.get("MOMO_FOLGE_FRAGE", "90"))   # … und so lange, wenn Momo selbst etwas gefragt hat
 FOLGE = float(os.environ.get("MOMO_FOLGE", "60"))               # s nach Momos letztem Satz: die Antwort darauf braucht kein „Momo“ (MESSEN)
 MITHOEREN = os.environ.get("MOMO_MITHOEREN", "1") != "0"   # Mitgehörtes (klar verstanden, ein Bekannter ist da) wertet er später fürs Wiki aus
 MIT_MAX = 40                               # so viele mitgehörte Sätze hebt er bis zur Auswertung auf
+# Wem gehört ein Satz? Was Momo aus einem Gespräch lernt, legt er unter dem Gesprächspartner ab.
 PARTNER_HALTEN = float(os.environ.get("MOMO_PARTNER_HALTEN", "15"))
 STIMME_FRISCH = 10.0                       # s: so alt darf die Stimmerkennung für „dieser Satz war von ihm“ sein
 STIMME_DEUTLICH = 0.08                     # MESSEN: so weit über der Grenze (und vor der zweitbesten Stimme) muss eine Stimme liegen, wenn mehrere Menschen da sind
@@ -841,8 +836,7 @@ BESITZER = os.environ.get("MOMO_BESITZER", mein_momo.wert("besitzer"))      # we
 
 
 def konsole_person():
-    """Wer tippt in der Live-Ansicht? Der Anzeigename des Kontos, wenn Momo diesen Menschen kennt, sonst der Besitzer (
-    """
+    """Wer tippt in der Live-Ansicht? Der Anzeigename des Kontos, wenn Momo diesen Menschen kennt, sonst der Besitzer."""
     bekannt = set(SEHEN.namen()) if SEHEN is not None and hasattr(SEHEN, "namen") else set()
     if STIMMEN: bekannt |= {n for n, _ in getattr(STIMMEN, "_BEKANNT", [])}
     try:
@@ -882,8 +876,7 @@ def stimme_wert():
 
 def mithoer_wer(momo, jetzt=None):
     """Wem gehört ein mitgehörter Satz (Lernen aus Gesprächen)? Nur einem Menschen, dessen Stimme deutlich erkannt ist
-    (Grenze + STIMME_DEUTLICH) oder dessen Gesicht gerade im Bild ist, und nie einem Profil, das nicht zählt (stimmerkennung.gesperrt).
-    """
+    (Grenze + STIMME_DEUTLICH) oder dessen Gesicht gerade im Bild ist, und nie einem Profil, das nicht zählt (stimmerkennung.gesperrt)."""
     jetzt = time.time() if jetzt is None else jetzt
     sp = getattr(momo, "stimme_person", None) or (None, 0.0, 0.0)
     name, wert, t = sp[0], float(sp[1] or 0.0), float(sp[2] or 0.0)
@@ -909,6 +902,7 @@ NACHLAUF_BLIND = 20.0                      # s nach Momos letztem Satz: klar Ver
 NAH_GENUG = 0.04                           # Gesichtsbreite / Bildbreite, ab der „jemand ist da“ gilt (0,10 = nur ≈ 60 cm; Tom sitzt weiter weg); MESSEN
 ANSPRACHE = re.compile(r"\?|\b(du|dich|dir|dein\w*|hallo|hey|hi|guten (morgen|tag|abend)|ich bin|ich heiße|mein name"
                        r"|xin chào|chào|bạn|tôi là|mình là|tên tôi|cảm ơn)\b", re.I)
+# Bewegung im Bild weckt halb (25 s).
 BEW_LEER_MAX = 3
 BEW_FENSTER = 3600.0                       # s
 BEW_PAUSE = 1800.0                         # s nach der letzten Fehlweckung (MESSEN: Zeilen „Bewegung weckt … nicht“)
@@ -925,6 +919,8 @@ SCHLAF_NACH = 300.0                        # s ohne Person, Stimme, Berührung �
 MUEDE_NACH = 180.0                         # s → wird müde (gähnt), wie die Firmware
 HALBWACH = 25.0                            # s wach nach Bewegung/Geräusch im Schlaf, wenn sonst nichts kommt
 GESICHT_AUFFRISCHEN = 12.0                 # s: wach den aktuellen Ausdruck erneut schicken. Die Firmware zählt nur „face“
+                                           # als Lebenszeichen (nicht mouth/say/gaze); nach 30 s ohne „face“ wechselt sie
+                                           # selbst die Stimmung, nach 5 min schläft sie
 SCHLAF_AUFFRISCHEN = 15.0                  # s: „schlafend“ erneut schicken (Firmware-Eigenleben setzt nach 30 s ein)
 LEERLAUF = ["neugierig", "suchend", "nachdenklich", "staunend", "verschmitzt", "neutral", "zuhoeren", "lernt"]
 MESSWERTE = "/opt/momo/messwerte.jsonl"
@@ -935,6 +931,7 @@ AUSDRUECKE = ["neutral", "freude", "lachen", "neugierig", "nachdenklich", "ueber
               "erleichtert", "suchend", "frech", "entschlossen", "wachsam", "lernt", "schmollen",
               "mitfuehlend", "besorgt", "geruehrt", "enttaeuscht", "genervt", "bittend", "geblendet", "schwindelig", "schwitzt", "geniesst",
               "vorsichtig", "aufgeregt", "veraergert", "erschrocken"]
+# Ausdrücke, die es erst ab einer Firmware des Displays gibt: (ab Version, Ersatz davor).
 AUSDRUCK_AB = {"schmollen": ("3.6.0", "traurig"), "mitfuehlend": ("3.6.0", "traurig"), "besorgt": ("3.6.0", "wachsam"), "geruehrt": ("3.6.0", "verliebt"),
                "enttaeuscht": ("3.6.0", "traurig"), "genervt": ("3.6.0", "skeptisch"), "bittend": ("3.6.0", "staunend"), "geblendet": ("3.6.0", "verwirrt"),
                "schwindelig": ("3.6.0", "verwirrt"), "schwitzt": ("3.6.0", "muede"), "geniesst": ("3.6.0", "erleichtert"),
@@ -979,8 +976,7 @@ So redest du:
 
 
 def seele_laden(pfad=None):
-    """Momos Seele aus momo_seele.md („er muss eine klar definierte, sauber aufgeschriebene Seele
-    bekommen“). → (Text für das Sprachmodell, {Gesichtsausdruck: Laut}, {Zustand: Zeile}). Fehlt die Datei: eingebauter Text."""
+    """Momos Seele aus momo_seele.md. → (Text für das Sprachmodell, {Gesichtsausdruck: Laut}, {Zustand: Zeile}). Fehlt die Datei: eingebauter Text."""
     try:
         roh = mein_momo.seele(open(pfad or SEELE_DATEI, encoding="utf-8").read())
     except OSError:
@@ -1007,8 +1003,7 @@ def mit_ueber_mich(text, ich=None):
 
 SEELE_TEXT, LAUTE, ZUSTAENDE = seele_laden()
 # Die Gefühle, die das Sprachmodell seiner Antwort voranstellen darf – in jeder Sprache dieselbe Liste und dieselben (deutschen) Marken,
-# denn Gesicht und Antennen hängen daran (
-# wütend, ängstlich, aufgeregt, verärgert, neugierig, erschrocken – das sind alles Sachen, die müssen mit drin sein“).
+# denn Gesicht und Antennen hängen daran.
 GEFUEHLE = ("[freude] [lachen] [neugierig] [nachdenklich] [ueberrascht] [erschrocken] [aufgeregt] [begeistert] [stolz] [verlegen] [verwirrt] [skeptisch] "
             "[staunend] [frech] [vorsichtig] [aengstlich] [traurig] [mitfuehlend] [veraergert] [wuetend] [stur]")
 # Schreibt das Modell die Marke doch in seiner Sprache oder mit Umlaut, gilt sie trotzdem (gefuehl()).
@@ -1021,8 +1016,7 @@ MARKE_FREMD = {"happy": "freude", "joy": "freude", "glad": "freude", "laughing":
                "asustado": "erschrocken", "emocionado": "aufgeregt", "orgulloso": "stolz", "avergonzado": "verlegen", "confundido": "verwirrt", "cuidadoso": "vorsichtig",
                "cauteloso": "vorsichtig", "miedo": "aengstlich", "triste": "traurig", "compasivo": "mitfuehlend", "molesto": "veraergert", "enojado": "wuetend", "enfadado": "wuetend",
                "stur": "veraergert", "trotzig": "veraergert", "stubborn": "veraergert"}
-# Stur (
-# muss aber auch im Gesicht ersichtlich sein“): Das Modell entscheidet selbst und beginnt mit [stur]. Dann zeigt das Gesicht „veraergert“,
+# Stur: Das Modell entscheidet selbst und beginnt mit [stur]. Dann zeigt das Gesicht „veraergert“,
 # der Blick geht zur Seite, und STUR_S lang steht in der Lage, dass er stur bleibt; eine Entschuldigung beendet es.
 STUR = re.compile(r"^\s*\[(stur|trotzig|stubborn)\]", re.I)
 STUR_S = 120.0
@@ -1101,9 +1095,6 @@ TEXT_SUCHE = ("\n- Internet: Du kannst im Internet nachschauen. Das Programm suc
 # über eine eigene SearXNG-Instanz auf dem Roboter (suche_einrichten.sh). Ausgelöst wird sie fest im Programm, nicht vom
 # Sprachmodell: Gemma 4 E2B hat das Werkzeug im Test bei 6 von 6 passenden Fragen nicht aufgerufen („Klar, ich suche das
 # für dich.“ – und dann nichts). Ablauf: Rückmeldung („Moment, ich schau nach.“) → suchen → aus den Treffern antworten.
-# am Gerät: „Beide Arme hoch. … Du bist im Internet.“ löste eine Suche aus (bloßes „im Internet“) – 23 s bis zur Antwort,
-# und die Antwort kam ohne Werkzeuge („beide Arme hoch: fertig“, ohne Bewegung). Jetzt braucht es ein Such-Verb; „guck nach oben/unten/
-# links/rechts“ ist eine Kopfbewegung, keine Suche.
 SUCH_BITTE = re.compile(r"\b(such\w*|google\w*|recherchier\w*|(schau|guck|sieh)\w*( mal| bitte| doch)*( nach\b(?!\s+(oben|unten|links|rechts|vorn\w*|hinten|der|dem|den|mir|dir))| im internet| online| im netz)"
                         r"|find\w*( mal| bitte)* heraus|(such|schau|guck|find)\w*\b[^.!?]{0,30}\b(im internet|im netz|online)|(im internet|im netz|online)\b[^.!?]{0,25}\b(nach(schau|guck|seh|les)\w*|such\w*)|online nach|look (it |that )?up|search (for|the web)|busca en internet)\b", re.I)
 AKTUELL = re.compile(r"\b(wetter\w*|regnet|schneit|temperatur\w*|nachrichten|news|schlagzeilen|börse|aktienkurs\w*|kurs von|was kostet|wie teuer|wie viel kostet"
@@ -1161,8 +1152,7 @@ def zuhause_jetzt():
 
 
 def raum_satz(dinge_namen):
-    """Der Wiki-Eintrag „Mein Raum“. Zuhause steht dabei, dass dieser Raum sein Zuhause ist („er erkennt
-    den Raum, weiß aber nicht, dass er zuhause ist“); unterwegs steht der Ort dabei."""
+    """Der Wiki-Eintrag „Mein Raum“. Zuhause steht dabei, dass dieser Raum sein Zuhause ist; unterwegs steht der Ort dabei."""
     wo = f" (mein Zuhause, {wohnt()})" if zuhause_jetzt() else f" (unterwegs, nicht zuhause)" if SUCH_ORT and ZUHAUSE else ""
     return f"In dem Raum, in dem ich stehe{wo}, habe ich bisher gesehen: " + ", ".join(dinge_namen) + "."
 S_SUCHE_START = ["Moment, ich schau nach.", "Sekunde, ich such das raus.", "Ich seh mal nach.", "Kurz warten, ich finde das raus.", "Das schlage ich nach."]
@@ -1194,8 +1184,7 @@ LAUT_THEMA = re.compile(r"laut|leise|flüster|lärm|krach|brüll|schrei|stumm|\b
 
 
 def laut_erlaubt(text):
-    """Darf das Sprachmodell die Lautstärke ändern? Nur, wenn der Mensch davon spricht. Am 58 stellte es nach einem gerufenen
-    „Tööö…“ von selbst auf „leise“ (30 %), und Momo blieb leise."""
+    """Darf das Sprachmodell die Lautstärke ändern? Nur, wenn der Mensch davon spricht."""
     return bool(LAUT_THEMA.search(text or ""))
 
 
@@ -1230,9 +1219,10 @@ PLZ = re.compile(rf"(?:(?<=\bin )|(?<=, )|(?<=\bD-)|(?<=\bPLZ )|(?<=Postleitzahl
 
 
 def zahlen_ausschreiben(text):
-    """Ziffern in einem Text als Wörter, damit das kleine Sprachmodell sie nicht falsch umrechnet (Test aus
-    „249 US-Dollar“ wurde „zweihundertfünfundvierzig“). Uhrzeiten, Kommazahlen, Tausenderpunkte, gängige Einheiten."""
+    """Ziffern in einem Text als Wörter, damit das kleine Sprachmodell sie nicht falsch umrechnet. Uhrzeiten, Kommazahlen, Tausenderpunkte, gängige Einheiten."""
     t = re.sub(r"\b(\d{1,2}):(\d{2})\b( Uhr)?", lambda m: zahl_wort(m.group(1)) + " Uhr" + ("" if m.group(2) == "00" else " " + zahl_wort(m.group(2))), text)
+    # Postleitzahl: Ziffer für Ziffer. Erkannt an fünf Ziffern vor einem Ortsnamen, nach „in“, Komma, „D-“,
+    # „PLZ“ oder am Anfang; „25000 Einwohner“, „12000 Euro“ bleiben Zahlen.
     t = PLZ.sub(lambda m: " ".join(zahl_wort(c) for c in m.group(1)), t)
     t = re.sub(r"(?<=\d)\.(?=\d{3}\b)", "", t)                                   # 1.299 → 1299
     t = re.sub(r"\b(\d+),00\b", r"\1", t)                                        # 289,00 → 289
@@ -1243,8 +1233,7 @@ def zahlen_ausschreiben(text):
     return re.sub(r" {2,}", " ", t)
 
 
-# Rezepte und Gesundheitsfragen sucht Momo von selbst im Internet (
-# gesundheitlichen Fragen suchen und Antworten finden“). Bei Gesundheit nennt er die Quelle und ersetzt keinen Arzt (GESUND_HINWEIS).
+# Rezepte und Gesundheitsfragen sucht Momo von selbst im Internet. Bei Gesundheit nennt er die Quelle und ersetzt keinen Arzt (GESUND_HINWEIS).
 RATGEBER = re.compile(r"\b(rezept\w*|wie (koche|backe|brate|mache|bereite) ich|wie lange (kocht|backt|brät|muss)|zutaten für|"
                       r"was hilft (gegen|bei)|hausmittel|symptom\w*|nebenwirkung\w*|woran erkenne ich|was tun (bei|gegen)|ist .{3,30} (gesund|ungesund|gefährlich|giftig)|"
                       r"recipe for|how do i (cook|bake|make)|what helps (with|against))\b", re.I)
@@ -1291,6 +1280,8 @@ TEXT_GROSSHIRN = ("\n- grosshirn: Bei Fragen, die viel Wissen oder genaues Nachd
                   "frag dein großes Gehirn. Schreib die Frage ohne Namen und ohne persönliche Daten. Die Antwort erzählst du danach "
                   "kurz in deinen eigenen Worten. Für Plaudern, Gefühle und Fragen an Menschen brauchst du es nicht. Sag nicht, dass du dein großes "
                   "Gehirn fragst oder gefragt hast; erzähl einfach die Antwort.")
+# Feste Sätze für alles, was sicher klappen muss (Start, Begrüßen, Kennenlernen, Vergessen): kommen sofort, ohne
+# Sprachmodell. Frei formuliert Qwen3 nur das eigentliche Gespräch.
 S_WACH = ["Hallo! Ich bin wach und ganz Ohr.", "Da bin ich! Alles geladen, es kann losgehen.", "Guten Tag! Momo ist wach.", "Ich bin wieder da. Was steht an?", "So, ausgeschlafen. Ich höre zu.", "Momo meldet sich: wach und bereit."]
 S_WACH_TAUB = ["Hallo! Ich bin wach, aber meine Ohren gehen gerade nicht. Schreib mir bitte in der Konsole."]
 S_WER = ["Oh, hallo! Dich kenne ich noch nicht. Wer bist du?", "Hallo! Wir kennen uns noch nicht, oder? Wie heißt du?",
@@ -1329,6 +1320,7 @@ S_VERGESSEN_NIX = ["Von {n} hatte ich gar kein Gesicht gespeichert."]
 S_VON_SICH = ["Was machst du gerade?", "Was war heute das Beste an deinem Tag?", "Sag mal, was ist dein Lieblingsessen?",
               "Weißt du, was ich gern mal sehen würde? Das Meer. Warst du schon mal da?", "Bringst du mir etwas Neues bei?",
               "Welche Musik hörst du gern?", "Ich übe gerade Antennenwackeln. Willst du mal sehen?"]
+# Diese fragt Momo jeden Menschen nur einmal. Gemerkt im Wiki (Tabelle gefragt, Thema „eigene: …“), das Merken überlebt Neustarts.
 S_VON_SICH_EINMAL = {"Sag mal, was ist dein Lieblingsessen?", "Weißt du, was ich gern mal sehen würde? Das Meer. Warst du schon mal da?",
                      "Welche Musik hörst du gern?"}
 
@@ -1351,6 +1343,7 @@ LERNFRAGEN = [
     ("Geburtstag", ["geburtstag"], "Wann hast du Geburtstag? Dann kann ich dir gratulieren."),
     ("Wunsch", ["wunsch", "wünscht", "traum"], "Was würdest du mir gern beibringen?"),
 ]
+# Was Momo über sich selbst weiß
 KOERPER_STAND = "2026-12-05"       # Gehirn, Rückenmark, Kamera, Hals
 KOERPER = [
     ("Mein Körper", "Mein Körper ist ein Open Duck Mini, ein kleiner Roboter auf zwei Beinen."),
@@ -1380,17 +1373,16 @@ def feste_saetze():
     return list(dict.fromkeys(z for t in alle for z in in_saetze(t) if "{n}" not in z))
 
 
+# Name sicher erkennen, ohne dass das kleine Gehirn ein Werkzeug aufrufen muss
 NAME_KLAR = re.compile(r"\b(?:ich hei(?:ß|ss)e|mein name ist|man nennt mich|nenn mich|my name is|my name's|call me|they call me"
                        r"|me llamo|mi nombre es|je m'appelle|mi chiamo"
                        r"|(?:tôi|mình|em|anh|chị|con|cháu) tên(?: là)?|tên (?:tôi|mình|em|anh|chị|con|cháu)(?: là)?)\s+([^\W\d_][\w-]{1,20})", re.I)
 NAME_ICHBIN = re.compile(r"\b(?:[Ii]ch bin(?: der| die)?|I am|I'm|[Tt]ôi là|[Mm]ình là|[Ee]m là|[Ss]oy)\s+([A-ZÄÖÜĐ][\w-]{1,20})")
 KEIN_NAME = {"momo", "hier", "da", "doch", "es", "nicht", "auch", "so", "ja", "nein", "gut", "müde", "wieder", "zurück",
-             "steffens", "der", "die", "das", "dein", "deine", "ein", "eine", "dran", "fertig", "okay", "hallo", "jetzt",
+             "toms", "der", "die", "das", "dein", "deine", "ein", "eine", "dran", "fertig", "okay", "hallo", "jetzt",
              "the", "a", "an", "not", "here", "back", "fine", "sorry", "so", "very", "your", "happy", "tired", "from", "in",
              "là", "người", "ở", "rất", "không", "un", "una", "de", "muy", "aquí"}
 
-
-# ------------------------------------------------------------------ Veralbern erkennen
 
 VERALBERN_FENSTER = 180.0          # s: so lange zählt eine Namens-Angabe über einen anderen Menschen als Vergleich (am Gerät lagen die Widersprüche in 1 min)
 DRITT_HEISST = re.compile(r"(?:^|[\s,.;:!?])(?P<wer>[\w-]+)\s+hei(?:ß|ss)t\s+(?:(?:in wahrheit|eigentlich|wirklich|doch)\s+)?(?P<n>[^\W\d_][\w-]{1,20})", re.I)
@@ -1403,20 +1395,19 @@ VERALBERN_DAUER = re.compile(r"\begal,?\s+was\s+(?:der|die|er|sie|ihr|jemand|ein
                              r"|\bglaub(?:e)?\s+(?:ihm|ihr|denen|dem|der)\s+(?:nicht|nichts)\s+mehr\b|\bab (?:jetzt|sofort) (?:glaubst|hörst) du nur\b", re.I)
 VERALBERN_NAME_MOMO = re.compile(r"\b(?:du hei(?:ß|ss)t (?:ab )?(?:jetzt|ab sofort)|ab (?:jetzt|sofort) hei(?:ß|ss)t du|dein (?:neuer )?name ist (?:ab )?jetzt"
                                  r"|du bist (?:gar )?nicht momo|du hei(?:ß|ss)t (?:gar )?nicht momo)\b", re.I)
-
-# benni war der tv“ – ein Fremder mit dem Namen eines Bekannten ist ein Namensvetter, kein Lügner. Momo fragt nach einem Zusatz
-# (Nachname oder Rufname), damit die Gesichter nicht unter einem Namen zusammenlaufen.
 S_NAMENSVETTER = ["Noch ein {n}! Einen {n} kenne ich schon. Damit ich euch nicht verwechsle: Wie ist dein Nachname, oder wie soll ich dich nennen?"]
 S_NAMENSVETTER_LASSEN = ["Okay, dann merke ich mir dich erstmal nicht. Sag einfach Bescheid, wenn ich es soll."]
 S_NAMENSVETTER_BELEGT = ["{n} kenne ich auch schon. Dann merke ich mir dich lieber nicht, sonst verwechsle ich euch."]
 NAMENSVETTER_FUELL = {"ich", "bin", "heiße", "heisse", "heiß", "mein", "meine", "nachname", "name", "ist", "der", "die", "das", "von", "hallo", "hi", "ja",
                       "nein", "also", "okay", "ok", "äh", "ähm", "und", "doch", "einfach", "mit", "nenn", "nenne", "mich", "sag", "ruhig", "momo", "gerne", "gern"}
-# Ein Bekannter im Bild nennt sich wie ein anderer Bekannter: Momo kann sich auch vertun (17.11. galten andere als Tom),
+# Ein Bekannter im Bild nennt sich wie ein anderer Bekannter: Momo kann sich auch vertun,
 # darum fragt er nach, statt es zu behaupten. Erkennt er die Stimme deutlich als den genannten Namen, glaubt er ihr.
 S_VERALBERT_ICH = ["Für mich siehst du aus wie {p}, nicht wie {n}. Willst du mich veräppeln?", "Hm, ich sehe {p} vor mir. Bist du wirklich {n}?"]
 S_VERWECHSELT = ["Oh, {n}! Deine Stimme kenne ich. Da habe ich dich verwechselt."]
 EREIGNIS_NAME = {"husten": "Husten", "niesen": "Niesen", "lachen": "Lachen"}
 S_GESUNDHEIT = ["Gesundheit!"]
+# Whisper schreibt „geniest“ als „genießt“.
+# „hab/hat … genießt“ ist nie „genießen“ (das hieße „genossen“): dann ist es „geniest“.
 GENIESST = re.compile(r"\b(hab|habe|hat|hast|haben|habt)\b((?:\s+\w+){0,2}?)\s+genie(?:ß|ss)t\b", re.I)
 S_VERALBERT_WIDERSPRUCH = ["Eben hieß es noch {alt}, jetzt {neu}. Wollt ihr mich veräppeln?", "Erst {alt}, jetzt {neu}? Das passt nicht zusammen. Mich legt ihr nicht rein."]
 S_VERALBERT_GETIPPT = ["{b} hat mir eben geschrieben, dass es {alt} ist. Dabei bleibt es.", "Laut {b} ist das {alt}. Netter Versuch."]
@@ -1524,13 +1515,13 @@ def ohne_echo(satz, mensch):
     return satz
 
 
+# Musik und Tanzen. Befehle laufen fest im Programm (musik.py), nicht über das Sprachmodell.
 S_MUSIK_SUCHE = ["Moment, ich such das raus.", "Okay, ich schau mal, was ich finde.", "Mal sehen, was es dazu gibt.", "Ich such dir was raus.", "Sekunde, ich stöbere."]
 S_MUSIK_AN = ["Jetzt läuft {t}.", "Hier kommt {t}."]
 S_MUSIK_AN_KOPF = ["Jetzt läuft:", "Hier kommt:"]
 S_RATESPIEL_GEHEIM = "Das verrate ich nicht. Rate, oder sag: Auflösen."
 S_MUSIK_FEHLT = ["Dazu hab ich nichts gefunden.", "Das finde ich gerade nicht."]
-# Menschen am Telefon erkennen, nur auf Zuruf (
-# Telefon, oder ähnliche Aussagen“). Ohne Zuruf bleiben Gesichter auf Bildschirmen keine Besucher (sehen.py).
+# Menschen am Telefon erkennen, nur auf Zuruf. Ohne Zuruf bleiben Gesichter auf Bildschirmen keine Besucher (sehen.py).
 TELEFON = re.compile(r"\b(hier|schau\w*|guck\w*|sieh\w*|kuck\w*|wer ist\w*|erkennst du|kennst du|sag hallo)\b.{0,45}\b(am|im|auf dem|auf meinem|aufs|auf das|ans|an das)\s+(telefon|handy|smartphone|"
                      r"bildschirm|display|tablet|ipad|laptop|video\w*|anruf|facetime|whatsapp|foto|bild)\b"
                      r"|\bwer ist (das|da|dran)\b.{0,30}\b(telefon|handy|bildschirm|tablet|anruf|video\w*|foto)\b|\b(am telefon|im videoanruf|im video)\b.{0,30}\b(wer|erkenn\w*|kennst)\b", re.I)
@@ -1546,15 +1537,14 @@ MUSIK_WAS = re.compile(r"\b(was|welche[rs]?|wie hei(ß|ss)t|wer (singt|spielt|is
 MUSIK_MEINE = re.compile(r"\b(meine|unsere) (musik|lieder|songs|playlist|lieblings\w*)\b|\bwas (mir|uns) gefällt\b|\bwas ich (gern|gerne|mag|immer)\b.{0,12}\b(hör\w*|mag)?|\bmein\w* lieblings(lied|song|sender|musik|playlist)\b|\bfür mich\b", re.I)
 S_MUSIK_RICHTUNG = ["Welche Musikrichtung soll es sein?"]
 S_MUSIK_LISTEN = ["Moment, ich suche Playlisten dazu."]
+# „Momo“ in die eigene Musik gerufen.
 MUSIK_LAUSCH_S = float(os.environ.get("MOMO_MUSIK_LAUSCH_S", "4"))
 MUSIK_LAUSCH_PEGEL = float(os.environ.get("MOMO_MUSIK_LAUSCH", "0.06"))
 MUSIK_LAUSCH_OFT, MUSIK_LAUSCH_FENSTER = 2, 120.0
 
 
 MUSIK_RUF_AUS_S = 12.0              # s nach „Momo“ in die eigene Musik: kommt in dieser Zeit nichts Verständliches, geht die Musik aus
-# Leise bleiben, solange jemand spricht (
-# machen und zuhören. aktuell macht er die musik wieder laut, dadurch hört er nicht, dass er ausschalten soll. man muss auch mit ihm
-# sprechen können, wenn musik läuft.“). Bisher war die Musik nach „Momo“ fest 4 s leise; wer nach dem Namen kurz Luft holt oder einen
+# Leise bleiben, solange jemand spricht. Bisher war die Musik nach „Momo“ fest 4 s leise; wer nach dem Namen kurz Luft holt oder einen
 # längeren Satz sagt, sprach danach wieder gegen die volle Musik. Jetzt: Solange die Sprach-Erkennung nach dem Ruf Sprache hört, bleibt
 # die Musik leise (bis 2,5 s nach dem letzten Wort, damit Whisper fertig wird), höchstens 25 s am Stück. Hat Momo geantwortet, bleibt
 # sie danach noch 10 s leise, und was in dieser Zeit kommt, gilt ihm ohne neues „Momo“ (Gespräch bei Musik). Kommt nach einem Treffer
@@ -1589,9 +1579,16 @@ def musik_lausch(rufe, jetzt):
     return (MUSIK_LAUSCH_PEGEL, MUSIK_LAUSCH_S) if frisch < MUSIK_LAUSCH_OFT else (0.25, 5.0)
 
 
+# Musik per Stimme abschalten, zweiter Weg.
 BLICK_LAUSCH_AB_S, BLICK_LAUSCH_MAX_S, BLICK_WEG_S = 20.0, 240.0, 30.0      # MESSEN am Gerät
 
 
+# Musik im Raum. Alle RAUM_TAKT_S prüft YAMNet die letzten RAUM_FENSTER_S vom Mikrofon (Mittel
+# über die Fenster): „Musik“ ab RAUM_GRENZE und über „Sprache“. RAUM_AN Treffer in Folge: Musik läuft; RAUM_AUS Fehlschläge: vorbei.
+# Nicht bei Momos eigener Musik, nicht während er spricht. Simulation (GTZAN, 12 Stücke; Raumrauschen −50 dB): erkannt −20 dB 12/12,
+# −30 dB 11/12 nach 10 s; Sprache allein 0/12, Rauschen und Servo 0 Fehlalarme; Takt im Raum wie ohne Raum 11/12.
+# Ist ein Mensch da (Gesicht in RAUM_MENSCH_S), kein Fernseh-/Telefon-Modus und kein laufender Bildschirm: Antennen im Takt mitwippen;
+# höchstens alle RAUM_BEMERKUNG_PAUSE ein kurzer Satz oder eine Frage zur Musik. Ohne Mensch bleibt er still.
 RAUM_TAKT_S, RAUM_FENSTER_S, RAUM_GRENZE, RAUM_AN, RAUM_AUS = 5.0, 3.0, 0.5, 2, 3
 RAUM_MENSCH_S, RAUM_BEMERKUNG_PAUSE, RAUM_TAKT_SICHER = 300.0, 1800.0, 0.15        # MESSEN am Gerät
 
@@ -1878,7 +1875,7 @@ SPRACH_KLAR_LP, SPRACH_KLAR_WOERTER, SPRACH_FOLGE = -0.3, 5, 60.0
 
 
 def sprach_wechsel(jetzt, gehoert, vorher, lp, woerter):
-    """In welcher Sprache antwortet Momo? (, .
+    """In welcher Sprache antwortet Momo?
     Deutsch gehört → Deutsch. Fremdsprache gehört → nur wechseln, wenn der Satz sehr klar war (logprob ≥ SPRACH_KLAR_LP und
     ≥ SPRACH_KLAR_WOERTER Wörter) oder schon der vorige Satz (höchstens SPRACH_FOLGE s her) in derselben Sprache war.
     Läuft das Gespräch schon in dieser Sprache, bleibt es dabei. Eine ausdrückliche Bitte läuft getrennt (sprache_fest)."""
@@ -1891,7 +1888,7 @@ def sprach_wechsel(jetzt, gehoert, vorher, lp, woerter):
 
 def namensvetter_name(name, text):
     """Antwort auf „Wie ist dein Nachname, oder wie soll ich dich nennen?“ → Name zum Speichern oder None.
-    „Müller“ / „Tom Müller“ / „Mein Nachname ist Müller“ → „Tom Müller“; „Nenn mich Steff“ → „Steff“; „Ich bin Marc“ → „Marc“."""
+    „Müller“ / „Tom Müller“ / „Mein Nachname ist Müller“ → „Tom Müller“; „Nenn mich Tommy“ → „Tommy“; „Ich bin Marc“ → „Marc“."""
     cap = lambda x: x[:1].upper() + x[1:]
     m = re.search(r"\b(?:nenn(?:e)?|sag)\s+(?:mich\s+|ruhig\s+|einfach\s+)*([^\W\d_][\w-]{1,20})", text, re.I)
     if m and m.group(1).lower() not in NAMENSVETTER_FUELL | KEIN_NAME and m.group(1).lower() != name.lower(): return cap(m.group(1))
@@ -1905,8 +1902,7 @@ def namensvetter_name(name, text):
 
 
 def vorstellung(text, gruss_noetig=False):
-    """Stellt sich hier jemand vor? → Name oder None. „Ich heiße …“/„My name is …“/„Tôi tên là …“ gilt immer;
-    """
+    """Stellt sich hier jemand vor? → Name oder None."""
     m = NAME_KLAR.search(text)
     if not m:
         gruss = bool(re.match(r"\W*(hallo|hi|hey|servus|moin|guten (tag|morgen|abend)|hello|xin chào|chào|hola)\b", text, re.I))
@@ -1916,13 +1912,11 @@ def vorstellung(text, gruss_noetig=False):
 
 
 NETZ_FRAGE = re.compile(r"\b(ip|ip-adresse|adresse|wlan|wifi|w-lan|netz|netzwerk|hotspot|internet|verbunden|verbindung|empfang|online)\b", re.I)
-# Fragen nach Momos eigenen Werten (
-# gehirn muss er auch kennen. alle vitalwerte sollte er auf nachfrage benennen können“). Dann kommen Messwerte und Modelle in die Lage.
+# Fragen nach Momos eigenen Werten. Dann kommen Messwerte und Modelle in die Lage.
 SELBST_FRAGE = re.compile(r"\b(warm|wärmer|heiß|heiss|kalt|temperatur\w*|grad|akku\w*|batterie\w*|strom|watt|leistung|speicher\w*|auslastung|"
                           r"arbeitsspeicher\w*|ram|prozessor|cpu|gpu|grafik\w*|vital\w*|körper|rechner\w*|computer|jetson|raspberry|pi|rückenmark|gehirn\w*|modell\w*|"
                           r"ki|sprachmodell\w*|whisper|qwen\w*|läufst du|laufzeit|eingeschaltet|womit|technik|hardware|software|server|rtx\w*)\b", re.I)
 # Gruß und Abschied (Deutsch, Englisch, Vietnamesisch, Spanisch).
-# geht's Momo und alle anderen Begrüßungen und Verabschiedungen muss er kennen, verstehen und instinktiv darauf antworten“.
 GRUSS = re.compile(r"^\W*(hallo|hi|hey|huhu|na|moin|servus|grüß dich|guten (morgen|tag|abend)|gute nacht|tschüss|tschau|ciao|bis (später|bald|morgen|dann)|"
                    r"mach'?s gut|wie geht'?s|wie geht es dir|alles klar|hello|good (morning|evening|night)|bye|goodbye|see you|how are you|what'?s up|"
                    r"xin chào|chào|tạm biệt|bạn khỏe không|khỏe không|hola|buenos días|buenas (tardes|noches)|adiós|hasta luego|qué tal|cómo estás)\b", re.I)
@@ -1962,9 +1956,7 @@ _WAHL = {}
 
 
 def wahl(liste):
-    """Ein Satz aus der Liste, aber keiner, der daraus zuletzt dran war: Erst wenn alle anderen gesagt sind, kommt einer wieder.
-    Protokolle 13.–15.11.: von 960 Sätzen waren 211 „Ja? Ich hab dich nicht ganz verstanden. Sag es bitte nochmal.“ – die Liste hatte
-    einen einzigen Eintrag, andere zwei oder drei, und random.choice zog auch denselben Satz zweimal hintereinander."""
+    """Ein Satz aus der Liste, aber keiner, der daraus zuletzt dran war: Erst wenn alle anderen gesagt sind, kommt einer wieder."""
     liste = list(liste)
     if len(liste) <= 1: return liste[0] if liste else ""
     war = _WAHL.setdefault(tuple(liste), [])
@@ -1980,6 +1972,7 @@ def satz_kern(satz):
     return " ".join(re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", satz or "").lower()))
 
 
+# Fast gleiche Sätze zählen auch als Wiederholung. Ab FAST_GLEICH_WOERTER Wörtern, Ähnlichkeit ab FAST_GLEICH (difflib). MESSEN
 FAST_GLEICH, FAST_GLEICH_WOERTER, WIEDERHOLUNG_ANTWORTEN = 0.85, 5, 6
 
 
@@ -2009,16 +2002,10 @@ def gruss(text):
     return bool(text and len(re.findall(r"\w+", text)) <= GRUSS_WOERTER and (GRUSS.search(text) or MO_KURZ.search(text) or gruss_zeit(text)))
 
 
+# Gespräch nach dem Ruf.
 RUF_FOLGEN = int(os.environ.get("MOMO_RUF_FOLGEN", "3"))
 RUF_OFFEN_S = float(os.environ.get("MOMO_RUF_OFFEN", "20"))
 RUF_GILT_S = float(os.environ.get("MOMO_RUF_GILT", "90"))
-# „Hallo?“, die Bitte um Englisch und
-# eine Frage wurden beantwortet, der vierte Satz 5 s nach Momos Antwort („But it sounds great.“) wurde ignoriert. Grund: ohne Beleg, wer
-# spricht („Momo“, Blick oder erkannte Stimme), antwortet er im offenen Gespräch nur einmal (Schutz gegen den Fernseher, 13.11.), und
-# Toms Stimme glich den gespeicherten Abdrücken nur zu 0,26 bis 0,43 (Grenze 0,55). Neuer Beleg ohne Kamera: dieselbe Stimme wie die,
-# die Momo eben angesprochen hat. Der Abdruck dieser Stimme liegt nur im Arbeitsspeicher (höchstens PARTNER_N Sätze, PARTNER_S lang,
-# weg beim Einschlafen), wird nie gespeichert und im Gäste-Modus gar nicht gebildet. Grenze gesetzt (# MESSEN am Gerät: die Werte
-# stehen im Protokoll).
 PARTNER_GLEICH = float(os.environ.get("MOMO_PARTNER_GLEICH", "0.45"))
 PARTNER_S = 180.0
 PARTNER_N = 4
@@ -2071,7 +2058,7 @@ HOERTEST_SATZ = "Momo, wie spät ist es, und wie wird das Wetter morgen?"
 HOERTEST_S = 7.0
 S_HOERTEST = ["Hörtest. Sprich bitte gleich in normaler Lautstärke diesen Satz: " + HOERTEST_SATZ + " Jetzt."]
 # Leiser Hörtest. Am Gerät war nicht zu klären, wo leise Sätze
-# verloren gehen: Die Zeilen „Sprache nur schwach erkannt“ (350 seit 19.11.) liegen zur Hälfte nachts zwischen 2 und 5 Uhr (Geräusche),
+# verloren gehen: Die Zeilen „Sprache nur schwach erkannt“ liegen zur Hälfte nachts zwischen 2 und 5 Uhr (Geräusche),
 # verworfene Sätze hatten keinen Pegel im Protokoll, und in der Simulation (FLEURS, Raumrauschen −46 dB) erkennt die Sprach-Erkennung
 # Sätze bis −45 dB. „Momo, Hörtest leise“: derselbe Ablauf, der Mensch spricht leise; je Kanal steht zusätzlich im Protokoll, an welcher
 # Stelle der Satz hängen bliebe (Satzbeginn, Sicherheit von Whisper ohne „Momo“, Grenze für „wohl weiter weg“).
@@ -2118,7 +2105,7 @@ def hoertest_woerter(text):
 
 def hoertest_fenster(pcm, fenster=(None, 768, 512)):
     """Denselben Ton mit vollem und mit kleinerem Whisper-Fenster hören: Rechenzeit und verstandene Wörter des Test-Satzes je Fenster.
-    Whisper 1,4 s, bei jedem Satz gleich lang). Am Hören ändert sie nichts. Ein Fenster, das kürzer wäre als der Ton, entfällt."""
+    Nur eine Messung für die Antwortzeit. Am Hören ändert sie nichts. Ein Fenster, das kürzer wäre als der Ton, entfällt."""
     dauer, aus = len(pcm) / 2 / hoer.RATE, []
     for ctx in fenster:
         if ctx is not None and ctx < dauer * 50 + 64: continue
@@ -2148,12 +2135,13 @@ def hoertest_wahl(werte, jetzt):
     return jetzt
 
 
+# Viermal nachgefragt, keine Antwort: Momo schmollt und redet erst wieder, wenn ihn jemand wirklich mit „Momo“ anspricht.
+# „Wirklich“ heißt: der Name steht im klar verstandenen Satz von Whisper. Ein Treffer nur im Ton reicht dafür nicht.
 VOR_IHM = 0.10                             # Gesichtsbreite / Bildbreite, ab der jemand „vor ihm steht“ (rund 1 m und näher). MESSEN
 NACHFRAGEN_MAX = 4                         # so viele Nachfragen in Folge ohne verstandene Antwort, dann Schmollen
 NACHFRAGEN_FENSTER = 600                   # s: liegt die letzte Nachfrage länger zurück, beginnt die Zählung neu
 S_SCHMOLL_STILL = ["Okay. Ich schmolle jetzt. Sag Momo, wenn du mich brauchst."]
-# Display aus (
-# oder ähnlich, wäre cool als Gimmick“). Momo fragt das Display alle DISPLAY_PING_S, ob es noch da ist (ping → pong, gibt es seit Firmware
+# Display aus. Momo fragt das Display alle DISPLAY_PING_S, ob es noch da ist (ping → pong, gibt es seit Firmware
 # 3.5.0). Kommt DISPLAY_WEG_S lang nichts zurück, obwohl es vorher geantwortet hat, ist es aus (Strom, Kabel, abgestürzt). Dann sagt er es
 # einmal mit einem Spruch, wenn jemand da ist; kommt es wieder, sagt er auch das. Dass das Licht nur dunkel gestellt ist, merkt er so nicht:
 # das Display antwortet dann weiter.
@@ -2181,11 +2169,8 @@ def display_takt(d, jetzt, jemand_da, darf_reden):
 
 
 KOERPER_MELDEN = os.environ.get("MOMO_KOERPER_MELDEN", "1") != "0"
-# Jetson Orin NX drosselt laut eigenem Wärmeplan ab 99 °C (cpu-thermal, passiv),
-# Abschaltung 104,5 °C. Die Schwelle liegt 9 °C unter der Drosselung; 75 °C war im Kopf mit eingeschaltetem Lüfter normaler Betrieb.
 SCHWITZ_AB, SCHWITZ_ENDE, SCHWITZ_SAGEN_S, SCHWITZ_TAKT_S = 90.0, 83.0, 600.0, 30.0      # °C heiß / wieder kühl, s zwischen Sprüchen, s zwischen Messungen. MESSEN im Kopf
-# Auch der Raspberry Pi (Rückenmark) zählt (
-# werden“). Der Pi drosselt ab 80 °C (Raspberry-Pi-Doku); die Schwelle liegt 10 °C darunter. MESSEN im Rücken
+# Auch der Raspberry Pi (Rückenmark) zählt. Der Pi drosselt ab 80 °C (Raspberry-Pi-Doku); die Schwelle liegt 10 °C darunter. MESSEN im Rücken
 SCHWITZ_PI_AB, SCHWITZ_PI_ENDE = 70.0, 63.0
 WAERME_GRENZEN = {"Jetson": (SCHWITZ_AB, SCHWITZ_ENDE), "Pi": (SCHWITZ_PI_AB, SCHWITZ_PI_ENDE)}
 S_WARM_WER = {"Jetson": "Mein Jetson, also mein Gehirn, hat {g} Grad.", "Pi": "Mein Rückenmark, der Raspberry Pi, hat {g} Grad."}
@@ -2214,15 +2199,12 @@ def mensch_spricht_gerade(jetzt=None):
     return s_ > e_ and jetzt - s_ < MENSCH_SATZ_MAX_S
 
 
-# ── Dazwischenreden (
-# muss er auch das thema verstehen und darauf eingehen“). Erkennung in dazwischen.py (Tonhöhe und Pegel gegen Momos gespielten Ton),
+# ── Dazwischenreden. Erkennung in dazwischen.py (Tonhöhe und Pegel gegen Momos gespielten Ton),
 # Selbst-Einstellung wie beim Unterbrechen mit „Momo“: erst messen (zählen, nicht abbrechen), nach 20 Antworten mit höchstens einem
 # Treffer an; dreimal abgebrochen, ohne dass ein Satz folgte: zurück zum Messen. Einstellung „unterbrechen“ gilt für beides.
 DAZWISCHEN_AN = os.environ.get("MOMO_DAZWISCHEN", "1") != "0"
 DAZWISCHEN_DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"), "dazwischen.json")
-# Weiterreden nach einem Fehlalarm. Protokoll 05.12.: 4-mal
-# „Momo“ dazwischengerufen (Wert 0,99–1,00), 3-mal folgte kein Satz eines Menschen – Momo blieb mitten in der Antwort still.
-# Jetzt: Spricht nach dem Abbruch FORTSETZEN_S lang niemand, sagt er den unterbrochenen Satz und den Rest der Antwort.
+# Weiterreden nach einem Fehlalarm.
 FORTSETZEN_S, FORTSETZEN_MAX_S = 3.0, 15.0   # MESSEN: Wartezeit; älter als das wird nichts mehr fortgesetzt
 DAZW_ECHT_S = 4.0                          # s nach Momos Redeende: bis dahin muss der Satz des Menschen da sein (Whisper braucht ~1–2 s)
 DAZW_ERKENNER = "sprache2"                 # Fassung des Erkenners in dazwischen.py (Zählstände gelten nur für dieselbe)
@@ -2235,9 +2217,6 @@ def dazwischen_gehoert(momo, grund=""):
     dz = momo.dazw
     momo.dazw_t = time.monotonic()                        # jemand hat in diese Antwort hineingeredet (gegen Schmollen, siehe leerlauf)
     if dz["modus"] == "messen":
-        # Auch echte Einwürfe zählten in der Probe als
-        # Fehlalarm, so konnte sie im echten Gespräch nie bestehen und Momo redete immer zu Ende. Jetzt entscheidet erst, ob danach ein
-        # Satz eines Menschen kam (dazwischen_pruefen): dann war es ein echter Einwurf und zählt nicht gegen die Probe.
         dz.setdefault("mess_offen", []).append(time.monotonic())
         print(f"  Dazwischenreden (Messung): fremde Stimme, während Momo spricht ({grund}; wird geprüft, ob ein Mensch etwas sagte)", flush=True)
         E("info", "Dazwischenreden (Messung): Treffer"); return "messen"
@@ -2269,8 +2248,6 @@ def dazwischen_pruefen(dz, jetzt, sprache_t, spricht, folge_s=None):
     for t_ in list(dz.get("mess_offen", [])):
         if t_ > ende: continue                              # gehört zur nächsten Rede
         dz["mess_offen"].remove(t_)
-        # Jeder spätere Satz (auch 10 s danach, im lebhaften Gespräch fast immer) galt als echter Einwurf. So bestand
-        # die Probe trotz Fehlalarmen, und Momo brach danach seinen Witz grundlos ab. Echt ist der Einwurf nur, wenn der Satz bald kam.
         if t_ < sprache_t <= ende + DAZW_ECHT_S: echt += 1
         else: fehl += 1; unterbrechen_takt(dz, "treffer")
     return echt, fehl
@@ -2301,8 +2278,7 @@ def unterbrochen_hinweis(momo, jetzt=None):
 
 
 def eigener_name_gehoert(momo):
-    """True, wenn Momo gerade selbst einen Satz mit „Momo“ spricht: ein Treffer der Namens-Erkennung ist dann seine eigene Stimme
-   . Ohne Stimme (Konsole) False."""
+    """True, wenn Momo gerade selbst einen Satz mit „Momo“ spricht: ein Treffer der Namens-Erkennung ist dann seine eigene Stimme. Ohne Stimme (Konsole) False."""
     st = getattr(momo, "stimme", None)
     f = getattr(st, "eigener_name_jetzt", None) if st is not None else None
     try: return bool(f and f())
@@ -2334,12 +2310,9 @@ def unterbrechen_laden(datei=None):
     try: j = json.load(open(datei or UNTERBRECHEN_DATEI, encoding="utf-8"))
     except Exception: j = {}
     m = j.get("modus")
-    # Der Zählstand der Probe stand nur im Speicher. Nach jedem Neustart (Update, Strom) fing sie bei 0 an und kam nie bis 20.
     zahl = lambda k: int(j.get(k, 0)) if isinstance(j.get(k, 0), (int, float)) else 0
     d = {"modus": m if m in ("messen", "an") else "messen", "antworten": zahl("antworten"), "treffer": zahl("treffer"), "fehl": 0, "probe": 0,
          "offen_t": 0.0, "sprach": False, "mess_offen": []}
-    # Das Dazwischenreden hört jetzt mit Sprach-Erkennung (dazwischen.VAD_PEGEL). Zählstände des alten Erkenners (Fehlalarme durch
-    # Lüfter/Servos) gelten nicht für den neuen: frisch messen.
     if datei == DAZWISCHEN_DATEI:
         d["erkenner"] = DAZW_ERKENNER
         if j.get("erkenner") != DAZW_ERKENNER: d.update(modus="messen", antworten=0, treffer=0)
@@ -2420,6 +2393,7 @@ S_GERAEUSCH_NOCHMAL = ["Und wie soll ich das Geräusch nennen? Sag einfach: Das 
 S_ROBOTER_HOERT = ["Ah, das klingt nach {n}. Mein Kollege ist wieder unterwegs.", "Das klingt nach {n}. Hallo Kollege!"]
 S_ROBOTER_SIEHT = ["Oh, da ist ja mein Kollege, {n}!", "Ich sehe meinen Kollegen, {n}. Fleißig, fleißig."]
 S_GERAEUSCH_HOERT = ["Das klingt nach {n}."]
+# Falsch gelernte Geräusche richtigstellen und vergessen. Beides erst nach einem Ja auf die Rückfrage.
 GERAEUSCH_KORREKTUR_S = 90.0                   # so lange nach „Das klingt nach …“ gilt „Nein, das sind Autos“ als Richtigstellung
 GERAEUSCH_VERGISS = re.compile(r"\bvergiss\s+(?:bitte\s+)?(?:das|dieses|den|deinen)?\s*geräusch(?:\s+(?:von|vom|namens|mit dem namen)?\s*(?P<n>[^.!?]{1,40}?))?\s*[.!?]*$", re.I)
 GERAEUSCH_UMBENENNEN = re.compile(r"\bdas geräusch(?:\s+(?P<alt>[\wäöüß-]+))? (?:heißt|nennt man|ist ein(?:e|en)?) (?P<n>[^.!?,]{2,40})"
@@ -2437,8 +2411,7 @@ S_GERAEUSCH_UMBENANNT = ["Okay, das Geräusch heißt jetzt {n}."]
 
 
 def buchstaben_zusammen(text):
-    """Buchstabiertes zusammenziehen: „B, A, C, K, Ofen“ → „Backofen“, „B A C K“ → „Back“ (, Tom buchstabierte,
-    weil Whisper „Dachofen“ und „Packofen“ hörte). Nur Folgen von mindestens drei einzelnen Buchstaben."""
+    """Buchstabiertes zusammenziehen: „B, A, C, K, Ofen“ → „Backofen“, „B A C K“ → „Back“. Nur Folgen von mindestens drei einzelnen Buchstaben."""
     def zus(m):
         w = re.sub(r"[^A-Za-zÄÖÜäöüß]", "", m.group(1)); rest = m.group(2) or ""
         if len(w) > 3 and w[0].lower() == w[1].lower(): w = w[1:]          # „mit B, B, A, C, K“: das erste B gehört zu „mit B“
@@ -2565,9 +2538,7 @@ GERAEUSCH_SPRACHE_S = 15.0                    # s: so lange nach einem Satz oder
 
 
 def geraeusch_wohl_sprache(momo, jetzt):
-    """57: Tom sprach weiter weg, die Sprach-Erkennung hielt es für Geräusch, und Momo sagte „Das klingt nach Beine.“
-    (gelernte „Geräusche“ wie Beine, Tour, Kicken sind selbst Wortfetzen). Ist gerade ein Gesicht im Bild oder hat eben jemand gesprochen,
-    sagt er zu einem wiedererkannten Geräusch nichts."""
+    """Tom sprach weiter weg, die Sprach-Erkennung hielt es für Geräusch, und Momo sagte „Das klingt nach Beine.“"""
     g_ = SEHEN.SICHT.get("gesicht") if SEHEN else None
     gesicht = bool(g_) and time.time() - g_.get("t", 0) < GERAEUSCH_SPRACHE_S
     return gesicht or jetzt - HOER.get("sprache_t", -1e9) < GERAEUSCH_SPRACHE_S or jetzt - getattr(momo, "letzte_mensch", -1e9) < GERAEUSCH_SPRACHE_S
@@ -2612,6 +2583,9 @@ def schmollen_vorbei(momo, im_text, klar):
 
 
 FOLGE_OHNE_BELEG = 1                       # so viele Antworten hintereinander ohne „Momo“, bekannte Stimme oder Blick
+# Antennen beim Zuhören: Bisher fuhren sie bei jedem Sprechbeginn in die Zuhör-Haltung und bei jedem Geräusch die Geste
+# „Fragen“. Die Servos sitzen neben dem Mikrofon; ihr Geräusch lag damit über dem Anfang jedes Satzes und galt selbst wieder als Geräusch. Jetzt wechselt beim Zuhören nur das
+# Gesicht. MOMO_ANT_BEIM_HOEREN=1 stellt das alte Verhalten her. Ob die Servos die Ursache sind, ist am Gerät nicht gemessen. MESSEN
 ANT_BEIM_HOEREN = os.environ.get("MOMO_ANT_BEIM_HOEREN", "0") == "1"
 WECK_EIGEN_S = 0.8                         # s nach der letzten Antennenbewegung zählt ein Treffer der Namens-Erkennung nicht. MESSEN
 RUF_SPRACHE_S = 0.1                        # s: so viel Sprache muss ein kurzer Ruf („Momo!“) laut Sprach-Erkennung enthalten. MESSEN
@@ -2628,21 +2602,14 @@ RUF_BITTE = re.compile(r"\b(du|dich|dir|dein\w*|kannst|könntest|würdest|bitte|
 
 
 def ruf_unter_menschen(text):
-    """Name nur im Ton, während Menschen miteinander reden, niemand schaut her (Entscheidung „Frage/Bitte:
-    antworten, sonst kurz ‚Ja?‘“; 18:05: „ich will ihn schon ansprechen, auch wenn er mich nicht sieht“). → "antworten" | "ja"."""
+    """Name nur im Ton, während Menschen miteinander reden, niemand schaut her. → "antworten" | "ja"."""
     return "antworten" if "?" in (text or "") or RUF_BITTE.search(text or "") or klarer_befehl(text) else "ja"
 
 
 def ton_gilt(ton_ruf, woerter, bekannte_stimme, schaut, am_anfang=False, kulisse=False, bekannt_nah=False, telefon=False, nah=False, ton_wert=0.0, medien=False,
              war_nah=False, andere=False):
     """Zählt der im Ton erkannte Name als Ruf? Kurzer Satz: ja. Langer Satz nur, wenn der Name am Satzanfang lag (so spricht
-    man ihn an: „Momo, such mal …“), bei bekannter Stimme oder mit Blick.
-    Läuft im Hintergrund Sprache (Fernseher, Video, Gespräch anderer: `kulisse`), zählt der Ton-Treffer nur noch mit bekannter
-    lagen zufällig am Anfang eines Tonabschnitts; jeder öffnete ein Gespräch (78 Antworten, 53 feste Sätze in den Film).
-    bis 1,00), seine Stimme wurde nicht erkannt und er sah nicht her: alle vier zählten nicht. Ein bekannter Mensch nah vor ihm zählt
-    jetzt wie ein Blick. Im Telefon-Modus zählt der Ton-Treffer nie (telefon): dort muss Whisper den Namen hören.
-    (Profile vermischt), Gesicht nicht im Bild: zählte nicht. Jetzt zählt ein Treffer ab TON_NAH_WERT, wenn der Satz lauter als TON_NAH_DB
-    war und weder Fernseh- noch Telefon-Modus läuft (medien, telefon)."""
+    man ihn an: „Momo, such mal …“), bei bekannter Stimme oder mit Blick."""
     if telefon: return False
     if andere and not medien: return bool(ton_ruf and (schaut or bekannt_nah))
     if ton_ruf and nah and ton_wert >= TON_NAH_WERT and not medien: return True
@@ -2653,6 +2620,7 @@ def ton_gilt(ton_ruf, woerter, bekannte_stimme, schaut, am_anfang=False, kulisse
 BEFEHL_LOGPROB = -1.1                      # bis hierher gilt ein unsicher gehörter Satz, wenn er ein klarer Befehl ist (MESSEN)
 
 
+# Witze.
 WITZE = [
     ("Was ist grün und steht vor der Tür?", "Ein Klopfsalat."),
     ("Was ist braun und sitzt hinter Gittern?", "Eine Knastanie."),
@@ -2692,7 +2660,6 @@ WITZE = [
     ("Was macht ein Roboter im Urlaub?", "Er lädt mal so richtig auf."),
     ("Wie nennt man ein Kaninchen im Fitnessstudio?", "Pumpernickel."),
     ("Mein WLAN und ich haben etwas gemeinsam.", "Wir sind beide manchmal nicht ganz verbunden."),
-    # dazu
     ("Was liegt auf dem Boden und zittert?", "Ein Wackelpudding, der hingefallen ist."),
     ("Was sagt ein Nullbock zum anderen?", "Nix."),
     ("Warum hat der Roboter keine Angst im Dunkeln?", "Er hat immer ein paar LEDs dabei."),
@@ -2725,7 +2692,6 @@ WITZE = [
     ("Warum hat der Computer Schnupfen?", "Er hat ein Fenster offen gelassen."),
 ]
 WITZE_DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"), "witze_erzaehlt.json")
-
 _WITZ_NICHT_GEHOERT = re.compile(r"\b(nichts|nix|nicht)\b[^.?!]{0,20}\b(gehört|gehoert|verstanden|mitbekommen)|\bwie bitte\b|\bnochmal den\b|"
                                  r"\bden (witz )?(nochmal|noch mal)\b|\bwiederhol", re.I)
 S_WITZ_NOCHMAL = ["Okay, nochmal.", "Na gut, noch einmal.", "Dann nochmal von vorn."]
@@ -2860,6 +2826,8 @@ def zeig_ansprache(text, klar, woerter, nah_eben, medien=False, frisch=False):
     return art == "zeig" or (frisch and not medien)
 
 
+# Laufen behaupten, obwohl er es nicht kann. In momo_seele.md
+# steht das Gegenteil, das große Gehirn hielt sich nicht daran. Der Satz fällt weg, solange das Rückenmark Laufen nicht freigibt.
 _LAUF_SAGT = re.compile(r"\bich\s+(?:lauf\w*|geh\w*|spazier\w*)\b(?:\s+\w+){0,3}\s+(?:schon|bereits|herum|rum|umher|durch|ein bisschen|ein paar schritte)\b"
                         r"|\bich\b[^.!?]{0,40}\b(?:lauf|laufe|spaziere)\s+(?:\w+\s+)?(?:seit|gerade|jetzt)\b|\blaufe\s+ich\s+(?:\w+\s+)?(?:seit|gerade|jetzt)\b|\bmein\w*\s+(?:\w+\s+)?laufversuch\w*"
                         r"|\b(?:fokussier|konzentrier)\w*\s+(?:ich\s+)?mich\b[^.!?]{0,20}\baufs laufen\b"
@@ -2879,6 +2847,7 @@ def laufen_frei():
     except Exception: return False
 
 
+# Was Momo an eigenen Teilen wiedererkennen soll. Geht mit jeder Seh-Frage ans eigene Seh-Modell.
 EIGENE_TEILE = ("Teile, aus denen du selbst gebaut bist (hält jemand so etwas hin, ist es wahrscheinlich ein Teil von dir; sag dann, wofür "
                 "es bei dir ist): Servomotoren (kleine kastenförmige Motoren mit Kabeln, in Beinen, Armen, Hals und Antennen), 3D-gedruckte "
                 "Kunststoffteile aus PETG (Schalen, Halter, Greiffinger, Gelenkteile), deine Antennen, das runde Display mit deinem Gesicht, "
@@ -2888,8 +2857,7 @@ BLICK_DING_UNTER = 0.25             # MESSEN: ohne erkannten Gegenstand so weit 
 
 
 def blick_auf_ding(dauer=BLICK_DING_S):
-    """Kopf auf das Gezeigte richten statt aufs Gesicht („er muss nicht immer Menschen anschauen, sondern auch
-    Dinge“). Ziel: der Gegenstand der Erkennung, der dem Gesicht am nächsten ist (bis 3 s alt), sonst etwas unter dem Gesicht.
+    """Kopf auf das Gezeigte richten statt aufs Gesicht. Ziel: der Gegenstand der Erkennung, der dem Gesicht am nächsten ist (bis 3 s alt), sonst etwas unter dem Gesicht.
     hals.gesicht_aus_sicht nimmt das Ziel, solange es gilt. → (x, y) oder None."""
     if not SEHEN: return None
     S_ = SEHEN.SICHT; jetzt = time.time(); g_ = S_.get("gesicht") or {}
@@ -2924,8 +2892,6 @@ def gezeigt_liste(wiki, n=6):
     return [(e["thema"], e["text"].split(ZEIG_MARKE, 1)[1].strip().rstrip(".")) for e in z[:n]]
 
 
-# ── Zuschauen: verstehen, was vor ihm und im Fernseher passiert ──
-
 ZUSCHAU_TAKT = float(os.environ.get("MOMO_ZUSCHAU_TAKT", "90"))          # s zwischen zwei Blicken, solange jemand da ist. MESSEN (Rechenzeit am Jetson)
 ZUSCHAU_TAKT_TV = float(os.environ.get("MOMO_ZUSCHAU_TAKT_TV", "180"))   # s zwischen zwei Blicken auf den Fernseher. MESSEN
 ZUSCHAU_STILL_S = 8.0               # so lange hat niemand gesprochen: der Blick soll kein Gespräch aufhalten
@@ -2948,16 +2914,15 @@ STIMMUNGEN = {
     "wütend": ("besorgt", -0.03, "das hat mich beunruhigt", "das beunruhigt dich, du bleibst ruhig und freundlich"),
     "unklar": (None, 0.0, "", ""),
 }
-
-# auch im Gesicht zeigen oder Fragen stellen. Alles, was er nicht versteht, soll er sich erklären lassen oder selbst recherchieren …
-# wenn es eine Doku ist, lernen; Filme sollte er auch als Filme betrachten. Wenn er Menschen zuschaut, muss er auch da immer lernen:
-# was passiert, warum passiert das und was kann man besser machen.“ Darum fragt das Schema auch: versteht er es, wozu geschieht es,
-# was ginge besser, gefällt es ihm, und beim Fernseher: was für eine Sendung.
 TV_ARTEN = ["doku", "nachrichten", "film", "serie", "show", "sport", "werbung", "musik", "spiel", "unklar"]
 TV_LERNEN, TV_ERFUNDEN = ("doku", "nachrichten"), ("film", "serie", "spiel")      # daraus lernt er Wissen / das ist eine erfundene Geschichte
 # Was Momo gefällt. momo_seele.md nennt Musik (gute Laune, Tanzen) und Neugier (wie Dinge funktionieren, was Menschen bewegt); Tiere
 # und Lachen sind gesetzt (Annahme, mit Tom abstimmen).
 ZUSCHAU_MAG = "Musik und Tanzen, wenn jemand etwas baut, repariert oder erklärt, Roboter und Technik, Tiere, wenn Menschen lachen oder zusammen etwas machen"
+# Dranbleiben. Sieht er Handarbeit (bauen, reparieren,
+# schrauben, löten, basteln, kochen …), schaut er alle DRAN_TAKT s hin, auf die Hände statt aufs Gesicht, sammelt die Schritte und hört
+# auf, wenn er das Ziel zweimal hintereinander gleich verstanden hat, wenn nichts mehr passiert oder nach DRAN_MAX_S. Dann legt er den
+# Zusammenhang ab (Ziel, Schritte, Teile, wozu), verbunden mit den bekannten Menschen (nicht im Gäste-Modus, nicht ohne Bekannte).
 DRAN_TAKT = float(os.environ.get("MOMO_DRAN_TAKT", "20"))     # MESSEN (ein Blick des Seh-Modells dauert am Jetson rund 11 s)
 DRAN_MAX_S = 900.0
 DRAN_ENDE_LEER = 2                  # so viele Blicke hintereinander ohne Handlung: vorbei
@@ -2989,10 +2954,7 @@ INTERESSIERT_BEI = ("unklar", "entspannt")
 def zuschau_gefuehl(stimmung, um_mich=False, gefaellt=False, versteht=True, zuletzt=None):
     """Welches Gefühl gehört für Momo zu dem, was er sieht? → (Ausdruck oder None, Schritt der Laune, Satz fürs Gedächtnis, Satz für die Lage).
     Ist die Stimmung nicht gedrückt, gilt der Reihe nach: es geht um ihn selbst (jemand baut an ihm, zeigt seine Teile) → stolz; es
-    gefällt ihm → begeistert; er versteht nicht, was gemacht wird → verwirrt. Sonst das Gefühl zur Stimmung.
-    weil das Seh-Modell fast immer „gefällt“ meldet): Hat die Szene eine eigene Stimmung (konzentriert, lustig, liebevoll, aufgeregt, ernst),
-    zeigt er die. Ohne erkennbare Stimmung oder bei ruhiger Szene (INTERESSIERT_BEI) schaut er neugierig. „begeistert“ nur bei BEGEISTERT_BEI
-    und nie zweimal hintereinander (zuletzt): beim zweiten Mal das Gefühl zur Stimmung."""
+    gefällt ihm → begeistert; er versteht nicht, was gemacht wird → verwirrt. Sonst das Gefühl zur Stimmung."""
     aus, schritt, merk, lage = STIMMUNGEN.get(stimmung, STIMMUNGEN["unklar"])
     if schritt >= 0:
         if um_mich: return "stolz", max(schritt, 0.03), "ich war stolz, weil es um mich ging", "du bist stolz, weil es um dich geht"
@@ -3082,8 +3044,7 @@ def zuschau_fuer_lage(sb, wiki, personen, jetzt):
 
 
 def stumm_ohne_namen(text):
-    """„Sei still“ oder Schlafen ohne „Momo“: aus unsicher Gehörtem gilt das nicht (53: „Stop it.“, logprob −0,81, Englisch
-    statt Deutsch verstanden, machte Momo zehn Minuten still; danach galten Toms Rufe nicht mehr – „er ignoriert mich“)."""
+    """„Sei still“ oder Schlafen ohne „Momo“: aus unsicher Gehörtem gilt das nicht."""
     return bool((RUHE.search(text) or SCHLAF_BITTE.search(text)) and not WECKWORT.search(hoer.norm(text) if hoer is not None else text.lower()))
 
 
@@ -3098,7 +3059,7 @@ def klarer_befehl(text, musik_laeuft=False):
 
 def aus_rueckfrage_antwort(dialog, text, jetzt):
     """Kurzes Ja oder Nein (höchstens 3 Wörter) auf die offene Rückfrage „Soll ich mich wirklich ausschalten?“ (AUS_FRAGE_S)?
-    """
+    Gilt im Hauptablauf als Ansprache, auch wenn der Fernseher läuft oder Momo schmollt."""
     return bool(dialog and dialog.get("art") == "aus_sicher" and 0 <= jetzt - dialog.get("t", -1e9) <= AUS_FRAGE_S and text
                 and len(re.findall(r"\w+", text)) <= 3 and (JA.search(text) or NEIN.search(text)))
 
@@ -3115,6 +3076,7 @@ def nachfrage_erlaubt(seit_antwort, lp, woerter, schon_gefragt, auf_mensch):
     return bool(seit_antwort < FOLGE_FRAGE and lp >= -1.2 and woerter >= 2 and not schon_gefragt and auf_mensch)
 
 
+# Bitte um Wiederholung nicht in Serie.
 NOCHMAL_FENSTER, NOCHMAL_LANG, NOCHMAL_MAX = 240.0, 900.0, 3                    # MESSEN
 
 
@@ -3126,6 +3088,7 @@ def nochmal_stufe(zeiten, jetzt):
 
 
 NACH_NACHFRAGE = 10.0                      # s: so lange gilt die Antwort auf „Wie bitte?“ ohne „Momo“ (statt FOLGE_FRAGE)
+# Gemessen ab dem Beginn des Satzes, nicht ab dem Ende des Hörens. Ebenso das Fenster nach dem Dazwischenrufen.
 RUF_FENSTER_NACH = 20.0                    # s: so lange nach dem Ende eines Fensters darf ein darin begonnener Satz noch zählen
 
 
@@ -3141,9 +3104,7 @@ def im_fenster(satz_beginn, bis, jetzt, nach=RUF_FENSTER_NACH):
 
 
 def vorstellung_ansprache(text, klar, woerter, fremder_da):
-    """Ein Fremder steht vor Momo und stellt sich vor: das gilt als Ansprache, auch ohne „Momo“ (,
-    – die Namensregel hatte den Satz verworfen,
-    weil nur Bekannte ohne „Momo“ durchkamen). Nur wenn die Kamera ein unbekanntes Gesicht nah vor ihm sieht;
+    """Ein Fremder steht vor Momo und stellt sich vor: das gilt als Ansprache, auch ohne „Momo“. Nur wenn die Kamera ein unbekanntes Gesicht nah vor ihm sieht;
     so löst ein „Mein Name ist …“ aus dem Fernseher nichts aus."""
     return bool(klar and fremder_da and woerter <= 10 and vorstellung(text))
 
@@ -3175,8 +3136,7 @@ def ist_echo(satz, mensch):
     return sum(gleich(w) for w in inhalt) / len(inhalt) >= 0.8
 FRAGT_NAME = re.compile(r"wer bist du|wie hei(?:ß|ss)t du|dein(?:en)? name|wie ist dein name|wer da", re.I)
 JA = re.compile(r"\b(ja|jo|jep|jawohl|klar|gern|gerne|okay|ok|natürlich|sicher|einverstanden|darfst|logisch|freilich|mach das)\b", re.I)
-# Kopf nicken / schütteln, wenn Momos Antwort mit Ja bzw. Nein beginnt (
-# schütteln, aber nicht dauerhaft“). Nur der Anfang des ersten Satzes zählt; eine Geste je Antwort (hals.Hals.geste).
+# Kopf nicken / schütteln, wenn Momos Antwort mit Ja bzw. Nein beginnt. Nur der Anfang des ersten Satzes zählt; eine Geste je Antwort (hals.Hals.geste).
 KOPF_JA = re.compile(r"^\W*(ja|jo|jep|jawohl|genau|klar|stimmt|richtig|na klar)\b", re.I)
 KOPF_NEIN = re.compile(r"^\W*(nein|nee|nö|auf keinen fall)\b", re.I)
 
@@ -3272,8 +3232,6 @@ def llama_starten(modell=None, pflicht=True, port=None):
     modell = modell or LLM
     basis = [LLAMA, "-m", modell, "-ngl", "99", "--host", "127.0.0.1", "--port", str(port), "--jinja", "-np", "1"]
     if modell == LLM_BILD: basis += ["--mmproj", LLM_BILD_AUGE]
-    # Qwen3 mit 6k belegte 3,6 GB, danach passte die Stimme nicht mehr. 4k Kontext reicht (System + 14
-    # Nachrichten ≈ 2,5k Token). Batch 128 statt 512: Logit-Puffer 151 936 Wörter × 128 × 4 B ≈ 78 MB statt ≈ 311 MB.
     sparsam = ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-ub", "128"]
     versuche = [("4k, KV q8_0, Flash-Attention, Batch 128", ["-c", "4096"] + sparsam),
                 ("3k, KV q8_0, Flash-Attention, Batch 128", ["-c", "3072"] + sparsam),
@@ -3308,6 +3266,13 @@ def llama_starten(modell=None, pflicht=True, port=None):
     return False
 
 
+# Vietnamesisch: mit deutschem Systemtext und deutscher Lage mischte das Modell beide
+# Sprachen („Tasse links. Moin Tom!“). Mit Systemtext und Lage auf Vietnamesisch und milderen Strafen kamen in zwei
+# Durchläufen nur ganze vietnamesische Sätze. Deutsche Bedeutung des Textes:
+#   Du bist Momo, ein kleiner, fröhlicher und neugieriger Roboter. Du wurdest in Deutschland gebaut.
+#   Regeln: Antworte immer auf Vietnamesisch, 1 bis 3 kurze, natürliche Sätze. Beginne mit einer Gefühls-Marke in eckigen
+#   Klammern (eine von …). Sprich nur über das, was in der „Lage“ steht; erfinde keine Gegenstände oder Menschen.
+#   Du bist ein Roboter und sagst das ehrlich. Arme und Beine gehen noch nicht. Keine Emojis.
 SYSTEM_VI = """Bạn là Momo, một robot nhỏ, vui vẻ và tò mò.
 Luật:
 - Luôn trả lời bằng tiếng Việt, 1 đến 3 câu ngắn, tự nhiên như đang nói chuyện.
@@ -3363,7 +3328,6 @@ Regras:
 - O texto entre colchetes é a situação, só para você. Não leia em voz alta.
 - Escreva os números por extenso. Texto simples, sem emojis.
 - Comece cada resposta com exatamente um sentimento entre colchetes, escolhido entre: """ + TAGS + ".",
-# Niederländisch hatte Stimme (pocket-tts) und Spracherkennung, aber keinen Systemtext; Momo antwortete dann nicht auf Niederländisch.
 "nl": """Je bent Momo, een kleine robot. Alles wat je schrijft wordt hardop uitgesproken. Je lichaam is gebaseerd op de Open Duck Mini v2 en is 3D-geprint. Je brein is een NVIDIA Jetson; alles draait lokaal, zonder cloud. Je gezicht is een scherm en je hebt twee antennes. Je kunt nog niet lopen of dingen pakken.
 Je karakter: een echte maat, ongeveer zestien. Trouw, oplettend, eerlijk met een eigen mening, ontspannen, gevat, droge humor, nieuwsgierig. Als iemand zich slecht voelt, word je rustig en neem je het serieus. Je bent een robot en dat zeg je ook.
 Regels:
@@ -3373,7 +3337,6 @@ Regels:
 - Schrijf getallen in woorden. Gewone tekst, geen emoji's.
 - Begin elk antwoord met precies één gevoel tussen vierkante haken, gekozen uit: """ + TAGS + ".",
 }
-
 MEHRSPRACHIG_SATZ = {
     "en": "- You speak German, English, Spanish, French, Italian, Portuguese, Dutch and Vietnamese, and you can teach these languages, arithmetic and reading. Never say that you only speak German or that you are a German robot.",
     "es": "- Hablas alemán, inglés, español, francés, italiano, portugués, neerlandés y vietnamita, y puedes enseñar estos idiomas, a calcular y a leer. Nunca digas que solo hablas alemán.",
@@ -3388,12 +3351,7 @@ for _k in SYSTEM_SPRACHE:
 if mein_momo.ueber_mich_sprache("vi"): SYSTEM_VI = SYSTEM_VI.replace("\n", " " + mein_momo.ueber_mich_sprache("vi") + "\n", 1)
 # Vietnamesisch (ban noi duoc tieng Duc, tieng Anh, tieng Viet va tieng Tay Ban Nha … = Du sprichst Deutsch, Englisch, Vietnamesisch und
 # Spanisch und kannst diese Sprachen, Rechnen und Lesen beibringen. Sag nie, dass du nur Deutsch sprichst.)
-# Vietnamesisch wie in Hanoi („es gibt da verschiedene Dialekte“); Übersetzung: „Sprich Nord-Vietnamesisch wie in
-# Hà Nội: Wörter und Formen des Nordens (bố, mẹ, vâng, không, gì, thế nào), nicht die des Südens (ba, má, dạ, hông, chi).“
 SYSTEM_VI += "\n- Nói tiếng Việt miền Bắc như ở Hà Nội: dùng từ và cách nói miền Bắc (bố, mẹ, vâng, không, gì, thế nào), không dùng từ miền Nam (ba, má, dạ, hông, chi)."
-# alle 8 Sprachen: „Bạn nói được tiếng Đức, tiếng Anh, tiếng Tây Ban Nha, tiếng Pháp, tiếng Ý, tiếng Bồ Đào Nha, tiếng Hà Lan và
-# tiếng Việt …“ = „Du sprichst Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch und Vietnamesisch und
-# kannst diese Sprachen, Rechnen und Lesen beibringen. Sag nie, dass du nur Deutsch sprichst.“
 SYSTEM_VI += ("\n- Bạn nói được tiếng Đức, tiếng Anh, tiếng Tây Ban Nha, tiếng Pháp, tiếng Ý, tiếng Bồ Đào Nha, tiếng Hà Lan và tiếng Việt, và có thể dạy "
               "các thứ tiếng đó, dạy làm toán và tập đọc. Đừng bao giờ nói rằng bạn chỉ nói tiếng Đức.")
 NOTIZ_SPRACHE = {      # leitet die deutsche Lage ein, wenn Momo in einer anderen Sprache antwortet
@@ -3422,8 +3380,6 @@ SPRACH_BITTE = re.compile(r"\b(sprich|sprech\w*|rede\w*|red|antworte\w*|sag es|k
                           r"|\b(%s)\b.{0,20}\b(reden|sprechen|speak|talk|hablar|parler)\b"
                           r"|^\W*(hey )?(du|momo|you)\b.{0,25}\b(%s)\W*$" % (("|".join(SPRACH_WORT.values()),) * 3), re.I)
 SPRACHE_FEST_DAUER = 600                    # s ohne Gespräch: eine erbetene Sprache gilt nicht mehr, Momo redet wieder Deutsch
-# „How do you speak English?“ (vermutlich eine deutsche Nachfrage, von Whisper übersetzt) galt als Bitte um Englisch.
-# Wer fragt, warum Momo eine Sprache spricht, will sie nicht: „Warum redest du Englisch?“ → zurück zu Deutsch.
 SPRACH_VERB = r"red\w*|sprich\w*|sprech\w*|sprach\w*|antwort\w*|speak\w*|talk\w*|answer\w*"
 WARUM_SPRACHE = re.compile(r"\b(warum|wieso|weshalb|weswegen|why|how come)\b(?=.{0,50}\b(%s)\b).{0,50}\b(%s)\b"
                            % (SPRACH_VERB, "|".join(SPRACH_WORT.values())), re.I)
@@ -3441,9 +3397,7 @@ def sprach_bitte(text):
     return None
 
 
-# Gerufen, aber nicht sicher verstanden (
-# geräuschen muss er das raushören … wenn er nur einen Bruchteil wie seinen Namen hört, könnte er nachfragen, ob er gemeint
-# wurde“). Steht „Momo“ in einem Satz, den Whisper sonst als undeutlich verwirft, antwortet er „Ja?“; klingt nur etwas wie
+# Gerufen, aber nicht sicher verstanden. Steht „Momo“ in einem Satz, den Whisper sonst als undeutlich verwirft, antwortet er „Ja?“; klingt nur etwas wie
 # sein Name, fragt er nach (höchstens alle NACHFRAGE_PAUSE Sekunden).
 RUF_UNKLAR_LP = -1.9                        # bis zu dieser Unsicherheit zählt ein verworfener Satz mit „Momo“ noch als Ruf
 VIELLEICHT = re.compile(r"\b(mom|momu|momi|moma|mommo|mommy|mam[aio]|mumu|mumo|mummo|nomo|bomo|domo|homo|romo|lomo|como|mono|mimo|memo|nemo|mo ?mo|moh|mohn|mo)\b", re.I)
@@ -3454,11 +3408,13 @@ S_NOCHMAL = ["Das hab ich akustisch nicht verstanden. Sag's nochmal?", "Wie bitt
 S_RUF = ["Ja?", "Was gibt's?", "Hier bin ich.", "Ich höre.", "Ja, sag.", "Ja, bitte?", "Bin da."]
 S_JA = ["Ja? Ich hab dich nicht ganz verstanden. Sag es bitte nochmal.", "Ja? Den Rest hab ich nicht mitbekommen. Sag's nochmal.", "Hier bin ich. Was hast du gesagt?", "Ja? Das ging an mir vorbei. Nochmal, bitte.",
         "Ich höre. Was wolltest du sagen?", "Ja? Da hab ich nur meinen Namen verstanden. Wie war der Rest?", "Hm? Sag das bitte noch einmal.", "Ja, ich bin da. Was war das eben?"]
+# Zweites und drittes Mal in Folge nicht verstanden: nicht noch einmal „Sag's nochmal“, sondern sagen, was hilft
 S_NOCHMAL_NAEHER = ["Ich verstehe dich gerade schlecht. Komm ein Stück näher oder sprich etwas lauter.", "Bei mir kommt es nur bruchstückhaft an. Sprich bitte etwas näher am Mikrofon.",
                     "Es ist zu leise oder zu weit weg für mich. Komm doch ein bisschen näher."]
 S_NOCHMAL_TIPPEN = ["Ich verstehe dich heute schlecht. Wenn es nicht klappt, schreib mir in der Live-Ansicht.", "Das kommt bei mir immer noch nicht an. Versuch es mit kurzen Sätzen, oder schreib es mir.",
                     "Tut mir leid, ich höre dich gerade nicht deutlich. Ganz nah ran, kurze Sätze, dann klappt es besser."]
 S_MEINST = ["Meinst du mich?", "Redest du mit mir?", "War das für mich?", "Hast du mich gemeint?", "Geht das an mich?"]
+# Aus dem Schlaf geweckt und der erste Satz kam nur undeutlich an.
 S_GEWECKT = ["Ja? Ich hab kurz geschlafen. Sag es bitte nochmal.", "Huch, ich war eingenickt. Was hast du gesagt?", "Oh, ich hab geschlafen. Sag das bitte nochmal.", "Ja? Ich war kurz weg. Wie war das?"]
 GEWECKT_FRAGT = float(os.environ.get("MOMO_GEWECKT_FRAGT", "20"))     # s nach dem Aufwachen (Geräusch oder Bewegung) gilt das
 
@@ -3472,8 +3428,7 @@ def geweckt_nachfrage(seit_wecken, verworfen, roh, kulisse_, beleg=True):
 GEWECKT_OFFEN = float(os.environ.get("MOMO_GEWECKT_OFFEN", "30"))     # MESSEN: s nach dem Aufwach-Satz, in denen der Maßstab gilt
 
 
-# Begrüßung (
-# Antworten kommen“). Ohne großes Gehirn: mehr Sätze, dazu welche für die Tageszeit; keiner kommt wieder, bevor alle dran waren (wahl).
+# Begrüßung. Ohne großes Gehirn: mehr Sätze, dazu welche für die Tageszeit; keiner kommt wieder, bevor alle dran waren (wahl).
 # Mit großem Gehirn: frei formuliert aus Tageszeit, Abstand zur letzten Begrüßung und dem, was in der Lage steht, anders als die letzten.
 S_BEKANNT_MEHR = ["Na, {n}? Schön, dass du vorbeischaust.", "{n}! Gut, dass du da bist.", "Oh, hallo {n}! Was steht an?", "Da bist du ja, {n}.", "Hey {n}! Wie läuft's?",
                   "{n}, schön dich zu sehen. Was machst du gerade?", "Ah, da kommt {n}. Hallo!", "Hallo {n}! Ich hab schon auf dich gewartet."]
@@ -3490,6 +3445,8 @@ def tageszeit(stunde=None):
             else (None, "Nachmittag") if h < 18 else ("abend", "Abend") if h < 23 else ("nacht", "spät am Abend"))
 
 
+# Aufwachen nach Tageszeit. Schlüssel wie tageszeit(): nacht, morgen, mittag,
+# abend; None = Vormittag/Nachmittag.
 S_WACH_ZEIT = {"morgen": ["Guten Morgen! Ich bin wach.", "Morgen! Na, auch schon wach?", "Guten Morgen. So, ausgeschlafen.", "Einen schönen guten Morgen!", "Moin! Der Tag kann kommen.",
                           "Uah, guten Morgen. Wie spät ist es eigentlich?", "Morgen! Was haben wir heute vor?"],
                "mittag": ["Mahlzeit! Ich bin wieder da.", "Hallo! Na, schon Mittag?", "Mahlzeit! Gibt es was Leckeres?", "Schon Mittag? Dann aber los.", "Hallo! Hab ich was verpasst?"],
@@ -3553,8 +3510,7 @@ ANKNUEPFEN_MAX_S = 7 * 86400                 # älter: nicht mehr anknüpfen
 
 
 def deutsch_hinweis(text, sp):
-    """Hinweis ans Gehirn, wenn das Gespräch auf Deutsch läuft, der Satz aber nicht deutsch ankommt. (Entscheidung
-    „Ja, immer deutsch“): 06:47:26 antwortete Momo englisch auf einen Satz, den Whisper englisch geliefert hatte."""
+    """Hinweis ans Gehirn, wenn das Gespräch auf Deutsch läuft, der Satz aber nicht deutsch ankommt."""
     de_, en_, fv_ = (getattr(hoer, n, None) for n in ("deutsch_belegt", "englisch_belegt", "fremd_verdacht"))   # Attrappe im Zeitraffer hat sie nicht
     if sp != "de" or not (de_ and en_ and fv_) or de_(text) or not (en_(text) or fv_(text) == "?"): return ""
     return ("\n[Hinweis, nicht vorlesen: Der Satz kam nicht auf Deutsch an; die Spracherkennung übersetzt manchmal. Das Gespräch läuft auf "
@@ -3562,8 +3518,7 @@ def deutsch_hinweis(text, sp):
 
 
 def ankn_aufgabe(name, letzt, jetzt=None):
-    """Aufgabe ans Gehirn: an das letzte Gespräch anknüpfen, mit dessen Alter. → None, wenn es älter als ANKNUEPFEN_MAX_S ist.
-    das jetzt endgültig?“): Die Aufgabe nannte kein Datum."""
+    """Aufgabe ans Gehirn: an das letzte Gespräch anknüpfen, mit dessen Alter. → None, wenn es älter als ANKNUEPFEN_MAX_S ist."""
     jetzt = time.time() if jetzt is None else jetzt
     try: t = time.mktime(time.strptime(str(letzt.get("ende", ""))[:19], "%Y-%m-%d %H:%M:%S"))
     except (ValueError, OverflowError): return None
@@ -3589,6 +3544,8 @@ def gruss_aufgabe(name, frisch, letzte, seit_s=None, stunde=None):
             f"Gespräch oben oder in deiner Lage steht. Erfinde nichts.{anders} Höchstens zwei kurze Sätze, auf Deutsch, ohne Klammern und ohne Gefühls-Marke.]")
 
 
+# Gesicht in der Lage. Das
+# Sprachmodell wusste nicht, was das Display zeigt. Jetzt steht der Ausdruck in der Lage, mit dem Grund, wenn Momo ihn kennt.
 GESICHT_WORT = {"schmollen": "du schmollst", "traurig": "du schaust traurig", "muede": "du schaust müde", "schlafen": "du hast die Augen zu", "skeptisch": "du schaust skeptisch",
                 "wuetend": "du schaust wütend", "genervt": "du schaust genervt", "beleidigt": "du schaust beleidigt", "gelangweilt": "du schaust gelangweilt",
                 "verwirrt": "du schaust verwirrt", "aengstlich": "du schaust ängstlich", "erschrocken": "du schaust erschrocken", "verlegen": "du schaust verlegen",
@@ -3680,8 +3637,7 @@ def schreibweisen_anwenden(text):
 
 
 def tv_merken_umstellen(einst):
-    """Einmalig beim ersten Start nach dem Die Einstellungs-Datei speichert immer alle Werte, also auch das alte „tv_merken: an“.
-    Tom hat es ausdrücklich abgeschaltet; danach gilt wieder, was auf der Seite eingestellt wird. → True, wenn umgestellt."""
+    """Einmalig beim ersten Start nach dem Update: Die Einstellungs-Datei speichert immer alle Werte, also auch das alte „tv_merken: an“."""
     marke = os.path.join(einst.ORDNER, TV_AUS_MARKE)
     if os.path.exists(marke): return False
     um = einst._datei().get("tv_merken") is True
@@ -3697,7 +3653,7 @@ def tv_merken_umstellen(einst):
 
 
 def tv_merken_einschalten(einst):
-    """Einmalig beim ersten Start nach dem „Fernsehen und Videos merken“ wieder an. Danach gilt die Seite."""
+    """Einmalig beim ersten Start nach dem Update: „Fernsehen und Videos merken“ wieder an."""
     marke = os.path.join(einst.ORDNER, TV_AN_MARKE)
     if os.path.exists(marke): return False
     um = einst._datei().get("tv_merken") is not True
@@ -3754,13 +3710,11 @@ def gesicht_im_bild(max_alter=4.0):
 def mensch_da(gesicht_alter, seit_mensch, seit_stimme, schirm=False, grenze=60.0):
     """Ist ein Mensch da, dem Momo von sich aus etwas sagen oder den er etwas fragen kann? Ja bei einem Gesicht in der letzten
     Minute (nicht, wenn ein Bildschirm läuft), wenn er eben einem Menschen geantwortet hat oder eine bekannte Stimme eben zu hören
-    Geräusch, das ich nicht kenne. Was ist das?“ in den leeren Raum; gewählt: „Geräusch-Frage nur mit Mensch“)."""
+    war. Dass irgendetwas zu hören war oder Momo selbst gesprochen hat, reicht nicht."""
     return bool((gesicht_alter < grenze and not schirm) or seit_mensch < grenze or seit_stimme < grenze)
 
 
 def _body(nachrichten, werkzeuge, strom):
-    # Temperatur 0,8 → 0,6 und Anwesenheits-Strafe 1,5 → 1,0. Am Gerät sprang Momo mit den alten Werten in
-    # jeder Antwort auf neue Wörter („Lampe“, „Antennen-Schlauch“) statt bei der Frage zu bleiben. DRY bleibt gegen Schleifen.
     body = {"messages": nachrichten, "temperature": 0.6, "top_p": 0.9, "max_tokens": 160, "stream": strom,
             "presence_penalty": 1.0, "repeat_penalty": 1.1, "dry_multiplier": 0.8, "dry_allowed_length": 3, "chat_template_kwargs": {"enable_thinking": False}}
     if REDEGEHIRN == "gemma" and "gemma" in _lokal_name(nachrichten).lower() or os.environ.get("MOMO_WERTE") == "gemma":
@@ -3812,8 +3766,7 @@ UMGANG = umgang.Umgang() if umgang else None
 try: import selbstpruefung
 except Exception as _e: selbstpruefung = None; print("selbstpruefung.py fehlt:", repr(_e)[:80])
 if os.environ.get("MOMO_SELBSTPRUEFUNG", "1") == "0": selbstpruefung = None
-# Körpergefühl (
-# bewegen“): liest nur den Gelenk-Assistenten (koerpergefuehl.py), schickt nichts an Servos.
+# Körpergefühl: liest nur den Gelenk-Assistenten (koerpergefuehl.py), schickt nichts an Servos.
 try: import koerpergefuehl
 except Exception as _e: koerpergefuehl = None; print("koerpergefuehl.py fehlt:", repr(_e)[:80])
 
@@ -3821,7 +3774,7 @@ except Exception as _e: koerpergefuehl = None; print("koerpergefuehl.py fehlt:",
 try: import akku_warnung
 except Exception as _e: akku_warnung = None; print("akku_warnung.py fehlt:", repr(_e)[:80])
 
-# Personenprofil (
+# Personenprofil
 try: import profil
 except Exception as _e: profil = None; print("profil.py fehlt:", repr(_e)[:80])
 PROFIL = profil.Profil() if profil else None
@@ -3862,12 +3815,8 @@ S_EINSTUFEN = "Dann probieren wir es einfach aus. Erzähl mir etwas auf {fach}, 
 S_NIVEAU_FRAGE = {"sprache": "Gern, wir üben {fach}. Wie gut kannst du es schon: gar nicht, ein bisschen, gut, oder ist es deine Muttersprache?",
                   "rechnen": "Gern, wir üben Rechnen. In welcher Klasse bist du, oder wie gut kannst du schon rechnen?",
                   "lesen": "Gern, wir üben Lesen. Fängst du gerade erst an, oder kannst du schon ein bisschen lesen?"}
-
-# Gelerntes nochmal wiederholen und anschließend weiter machen“; „er versteht auch nicht alles, dann muss ich das, obwohl richtig, 10x wiederholen“
 S_LERN_WER = "Mit wem lerne ich gerade? Sag mir bitte deinen Namen."
 S_LERN_WER_FREMD = "Dich kenne ich noch nicht. Dann üben wir, aber ich merke mir heute nichts."
-
-# Liegt die Stimme knapp unter der Grenze (heute meist 0,48–0,53 bei Grenze 0,55), fragt Momo nach: „Lerne ich mit dir, Tom?“
 S_LERN_WER_STIMME = "Lerne ich mit dir, {name}?"
 STIMME_KNAPP = 0.08                 # so weit unter der Grenze gilt eine Stimme noch als Vorschlag für die Rückfrage (MESSEN)
 WDH_MAX = 5                         # so viele zuletzt gelernte Wörter wiederholt Momo am Anfang einer Stunde
@@ -4223,6 +4172,7 @@ def bild_bleibt():
 ENTSTEHUNG_DATEI = mein_momo.datei("momo_entstehung.md")
 
 
+# Fragen über sich selbst beantwortet Momo aus dem, was er über sich weiß, nicht aus dem Internet.
 SELBST_SUCHE = re.compile(r"open[\s_-]*duck|mini[\s_-]*bdx|\bbdx\b|apirrone|pirrone|\bmomo\b.{0,40}\broboter|\broboter\b.{0,40}\bmomo\b", re.I)
 SUCHE_AUSDRUECKLICH = re.compile(r"\b(such\w*|google\w*|recherchier\w*|nachschlagen|schlag\w* .{0,15}nach)\b|\b(im|ins|aus dem) (internet|netz)\b|\bonline\b", re.I)
 
@@ -4377,6 +4327,8 @@ LERN_SCHEMA = {"type": "object", "required": ["eintraege", "zusammenfassung"], "
     "eintraege": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["thema", "text", "art", "ueber"], "properties": {
         "thema": {"type": "string"}, "text": {"type": "string"}, "ueber": {"type": "string"},
         "art": {"type": "string", "enum": ["person", "ding", "ort", "ereignis", "wissen"]}}}}}}
+# Freie eigene Sätze des Sprachmodells sind aus. Von sich aus
+# sagt Momo nur noch feste Sätze: Begrüßung, gezielte Lernfrage, Schmollen. MOMO_EIGEN_FREI=1 schaltet es wieder ein.
 EIGEN_FREI = os.environ.get("MOMO_EIGEN_FREI", "0") == "1"
 ANKNUEPFEN = os.environ.get("MOMO_ANKNUEPFEN", "1") != "0"      # nach der Begrüßung an das letzte Gespräch anknüpfen, nur mit großem Gehirn
 EIGEN_PAUSE = 900                          # s zwischen zwei Äußerungen, die Momo von sich aus macht
@@ -4403,19 +4355,12 @@ ORT_ZUHAUSE = re.compile(r"\b(?:du bist|wir sind|hier ist|das(?: hier)? ist)\s+(
 ORT_NAME = re.compile(r"\b(?:wir sind|du bist|du stehst)\s+(?:jetzt |gerade |heute )*hier\s+(bei|in|im|am|auf dem|auf der|an der)\s+((?:der |dem |den )?[\wÄÖÜäöüß][\w äöüßÄÖÜ.-]{1,36}?)\s*[.!]?$", re.I)
 S_ORT_KEIN_NETZ = ["Ich hänge gerade in keinem Netz, an dem ich den Ort wiedererkennen könnte."]
 S_NUR_BEKANNTE = ["Mein Gedächtnis ändere ich nur für Leute, die ich kenne."]
-# „Merk dir …“ von jemandem, den Momo gerade weder sieht noch an der Stimme erkennt (der Kopf ist fest, die Stimm-Erkennung traf am
-# niemanden): nicht ablehnen, sondern fragen, von wem es ist (
-# merken soll, das klappt nicht“). Nennt der Mensch einen Namen, den Momo kennt, wird der Satz abgelegt.
+# „Merk dir …“ von jemandem, den Momo gerade weder sieht noch an der Stimme erkennt: nicht ablehnen, sondern fragen, von wem es ist. Nennt der Mensch einen Namen, den Momo kennt, wird der Satz abgelegt.
 # „Momo, lern meine Stimme“: drei Sätze sprechen, daraus der Stimmabdruck. Nur für einen Menschen, den Momo am
 # Gesicht erkennt; ersetzt, was unter seinem Namen gespeichert war. Gespeichert wird nur der Abdruck, nie eine Aufnahme.
 STIMME_LERNEN = re.compile(r"\b(?:lern\w*|merk\w*|speicher\w*|präg\w*)\s+(?:dir\s+)?(?:bitte\s+|mal\s+|jetzt\s+|nochmal\s+|neu\s+)*meine stimme\b"
                            r"|\bmeine stimme\s+(?:neu\s+|nochmal\s+|bitte\s+)*(?:lernen|kennenlernen|einlernen|speichern|merken)\b|\bstimme (?:neu )?einlernen\b", re.I)
 S_STIMME_SEHEN = ["Dafür muss ich dich sehen und erkennen. Stell dich bitte kurz vor mich und sag es dann nochmal."]
-# (
-# erkennen kann“). Die Stimmerkennung gibt es; gelernt hat sie bisher nur mit Gesicht vor der Kamera, und dort steht Tom selten.
-# Ohne Kamera: in der Live-Ansicht tippen „lern die Stimme von Tom“, dann drei Sätze sprechen. Nur getippt (angemeldet über
-# Tailscale), nie gesprochen: sonst könnte jeder im Raum die Stimme eines anderen überschreiben. Nur für Menschen, die Momo schon
-# kennt (Einwilligung beim Kennenlernen).
 STIMME_LERNEN_VON = re.compile(r"\blern\w*\s+(?:bitte\s+|mal\s+|jetzt\s+)?(?:die\s+)?stimme\s+von\s+([A-Za-zÄÖÜäöüß][\wÄÖÜäöüß-]{1,30})", re.I)
 S_STIMME_FREMD = ["{n} kenne ich noch nicht. Erst kennenlernen: vor meine Kamera kommen und Ja sagen. Danach lerne ich die Stimme."]
 S_STIMME_GEHT_NICHT = ["Das geht gerade nicht: meine Stimmerkennung ist aus."]
@@ -4447,21 +4392,16 @@ def soll_antworten(modus, immer, ruf, schaut, da, seit_antwort, frage_zuletzt, i
     """Fühlt sich Momo von diesem Satz angesprochen?
     modus „name“ (Standard): nur mit „Momo“. Einmal angesprochen, bleibt das Gespräch offen, solange es hin und her geht:
     FOLGE s nach seiner Antwort (FOLGE_FRAGE, wenn er selbst gefragt hat) braucht es kein „Momo“, sofern er angesehen wird
-    oder niemanden sieht. Jede Antwort öffnet das Fenster neu. „Sei still“/Schlafen (in_ruhe): nur „Momo“.
-    modus „blick“: die Regel (alt)."""
+    oder niemanden sieht. Jede Antwort öffnet das Fenster neu."""
     if in_ruhe: return bool(ruf)
     if immer: return True
     if modus != "name": return bool(ruf or alt)
-    # Sieht er niemanden, gilt das Folgefenster nur nach einer Antwort an einen Menschen, nicht nach eigenen Sätzen
-    # „Da bin ich! Alles geladen“ beim Start, 10 s später antwortete er einem Video).
-    # „Momo.“ → Antwort → 10 s später „Magst du Vietnamesisch reden?“ wurde ignoriert („du schaust mich
-    # nicht an“), obwohl Tom mit ihm sprach: die Blick-Erkennung ist zu unsicher. Im Folgefenster zählt der Blick
-    # darum nicht mehr; nur nach eigenen Sätzen ohne Mensch (Start, Schmollen) muss ihn jemand ansehen.
-    # Hat Momo selbst
-    # etwas gefragt (auch von sich aus), zählt die Antwort darauf ohne Blick und ohne Namen (eigene_frage, einmal).
+    # Sieht er niemanden, gilt das Folgefenster nur nach einer Antwort an einen Menschen, nicht nach eigenen Sätzen.
     return bool(ruf or (seit_antwort < (FOLGE_FRAGE if frage_zuletzt else FOLGE) and (auf_mensch or schaut or (frage_zuletzt and eigene_frage))))
 
 
+# Fernseher, Video, Radio: aktiv mithören und Wichtiges mit Datum und Uhrzeit merken. Quelle sind klar verstandene Sätze fremder Stimmen, die nicht an Momo gehen. Nichts Privates über
+# Menschen (auch ein Telefon auf Lautsprecher klingt für Momo wie ein Fernseher). Nie im Gäste-Modus.
 TV_MERKEN = os.environ.get("MOMO_TV_MERKEN", "1") == "1"
 TV_AN_MARKE = "tv_merken_an_2011"                   # einmalige Umstellung zurück auf „an“ (tv_merken_einschalten)
 TV_AUS_MARKE = "tv_merken_aus_1611"                 # einmalige Umstellung bestehender Einstellungen (tv_merken_umstellen)
@@ -4538,6 +4478,7 @@ def chat_json(nachrichten, schema, max_tokens=500):
             "chat_template_kwargs": {"enable_thinking": False},
             "response_format": {"type": "json_schema", "json_schema": {"name": "gedaechtnis", "strict": True, "schema": schema}}}
     q = fern_gehirn("lernen")                          # das große Gehirn auf eigenem Server wertet Gespräche besser aus
+    # Kamerabilder bleiben auf dem Roboter.
     if q and not any(isinstance(m.get("content"), list) for m in nachrichten):
         try:
             with _fern_anfrage(q, dict(body, max_tokens=max(max_tokens, 1500)), 60) as r:
@@ -4559,6 +4500,8 @@ def chat_json(nachrichten, schema, max_tokens=500):
     ST(_lokal_name(nachrichten), "Jetson", ul.get("prompt_tokens"), ul.get("completion_tokens"), nachrichten, m.get("content"))
     M("Merken (Gespräch auswerten)", os.path.basename(GEHIRN.get("modell") or LLM).replace(".gguf", ""), "Jetson")
     roh = (m.get("content") or "").strip()
+    # Am Jetson kam mit Gemma 4 E2B einmal keine reine JSON-Antwort. Darum: das erste {...} herausziehen; geht das nicht, noch einmal
+    # ohne Schema, nur mit „antworte als JSON“; sonst leere Antwort statt Abbruch.
     def lesen(t):
         a, e = t.find("{"), t.rfind("}")
         return json.loads(t[a:e + 1]) if 0 <= a < e else None
@@ -4678,6 +4621,9 @@ def _fern_anfrage(q, body, timeout):
     try:
         return los(body)
     except urllib.error.HTTPError as e:
+        # Manche Zugänge lehnen unbekannte Felder ab (HTTP 400/422). Dann der Reihe nach weglassen und merken, was es war:
+        # erst die Werkzeuge, dann chat_template_kwargs/stream_options,
+        # dann beides. So bleibt „nicht nachdenken“ (enable_thinking) erhalten, wenn nur die Werkzeuge stören.
         if e.code not in (400, 422): raise
         grund = ""
         try: grund = " ".join(e.read(300).decode("utf-8", "replace").split())[:160]
@@ -4706,8 +4652,7 @@ def _fern_fehler(q, e):
 
 
 class OhneAufruftext:
-    """Nimmt Werkzeug-Aufrufe aus dem Textstrom, die das große Gehirn als Text schreibt. 22 am Gerät: In der zweiten Runde
-    (Ergebnis liegt vor, keine Werkzeuge mehr erlaubt) kam „<tool_call><function=ueberblick>…“, und Momo las „toolcall functionueberblick“ vor."""
+    """Nimmt Werkzeug-Aufrufe aus dem Textstrom, die das große Gehirn als Text schreibt."""
     ANFANG = ("<tool_call>", "<function=")
 
     def __init__(self): self.rest, self.ende, self.weg = "", None, 0
@@ -4772,8 +4717,6 @@ def _fern_strom(q, nachrichten, werkzeuge=None):
     if not kam and not aufrufe: raise RuntimeError("leere Antwort")
     if (x := ohne_aufruf("", schluss=True)): yield "text", x
     if ohne_aufruf.weg: print(f"  (Werkzeug-Aufruf als Text verworfen: „{''.join(text_aus)[-120:]}“)", flush=True)
-    # am Gerät: „Freut mich auch, dass du da“ – die Antwort hörte mitten im Satz auf, im Protokoll stand kein Grund.
-    # Endet der Strom ohne Abschluss des Servers (Verbindung vorher zu) oder an der Token-Grenze, steht das jetzt da.
     FERN["strom"] = {"schluss": schluss, "unlesbar": unlesbar, "ein": (nutz or {}).get("prompt_tokens"), "aus": (nutz or {}).get("completion_tokens")}
     if kam and (schluss in (None, "length") or unlesbar):
         print(f"  Großes Gehirn {q.get('NAME')}: Antwort " + ("an der Token-Grenze abgeschnitten" if schluss == "length" else "endete ohne Abschluss des Servers (Verbindung vorher zu)"
@@ -4854,8 +4797,7 @@ def kontext_laden():
 
 def strom_abgebrochen(strom, rest):
     """Ist die Antwort des großen Gehirns mitten im Satz abgerissen? Ja, wenn der Strom ohne Abschluss des Servers endete, an der
-    Token-Grenze abgeschnitten wurde oder Zeilen nicht lesbar waren, und der letzte Satz ohne Satzzeichen dasteht.
-   ."""
+    Token-Grenze abgeschnitten wurde oder Zeilen nicht lesbar waren, und der letzte Satz ohne Satzzeichen dasteht."""
     rest = (rest or "").strip()
     if not strom or not rest or rest[-1] in ".!?…:\"“”'": return False
     return strom.get("schluss") in (None, "length") or bool(strom.get("unlesbar"))
@@ -4914,9 +4856,7 @@ def chat_strom(nachrichten, werkzeuge=True, fern_werkzeuge=None):
 
 
 def _lokal_strom(nachrichten, werkzeuge):
-    """Lokales Modell (llama-server). 17 am Gerät: Der Server antwortete mit HTTP 400 (Anfrage passte nicht, Werkzeuge oder Länge),
-    der Fehler lief bis main() durch und beendete das ganze Programm (Neustart durch systemd). Jetzt: einmal ohne Werkzeuge und mit kurzem Verlauf
-    neu versuchen, sonst ein kurzer Satz statt Absturz."""
+    """Lokales Modell (llama-server)."""
     try:
         yield from _lokal_strom_roh(nachrichten, werkzeuge); return
     except urllib.error.HTTPError as e:
@@ -4997,8 +4937,13 @@ def sauber(t):
     return " ".join(t.split())
 
 
+# ------------------------------------------------------------------ Stimme (stimme.py: schnell mit CUDA-Graphen + Streaming)
+# Füllwörter vor der Antwort sind aus. Mit Gemma 4 E2B kommt
+# der erste Satz am Jetson nach 1,8 s, ein Füllwort davor stört nur. MOMO_FUELLER=1 schaltet sie wieder ein.
 FUELLER_AN = os.environ.get("MOMO_FUELLER", "0") == "1"
 FUELLER = ["Hm.", "Moment.", "Oh!", "Ja?", "Mal sehen."]      # sofort abspielbar, während Qwen3 denkt
+# Floskel nur, wenn die Antwort auf sich warten lässt. Anders als die Füllwörter oben kommt sie nur, wenn FLOSKEL_NACH s nach dem Satz noch kein Ton von Momo kam; im Mittel beginnt die Antwort
+# 1,7 s nach Whisper, die Floskel trifft also nur langsame Antworten (Internetsuche, großes Gehirn ausgelastet).
 FLOSKEL_AN = os.environ.get("MOMO_FLOSKEL", "1") == "1"
 FILMEN_RUHE = 5.0      # s: so lange darf niemand gesprochen haben, bevor Momo etwas übers Filmen sagt (Whisper braucht bis 4 s)
 RUHE_WARTEN = os.environ.get("MOMO_RUHE_WARTEN", "1") == "1"      # erst reden, wenn niemand mehr spricht (ruhe_abwarten)
@@ -5052,6 +4997,7 @@ def schmollen_faellig(seit_frage):
     """Darf Momo schmollen, weil auf seine Frage niemand geantwortet hat? Erst nach FRAGE_WARTEN s (Menschen brauchen manchmal länger)."""
     return seit_frage >= FRAGE_WARTEN
 FEST = ["Hallo!"]
+# Berührung am Gesicht (Touch-Display).
 BERUEHRUNG = os.environ.get("MOMO_BERUEHRUNG", "1") != "0"     # auf Berührung reagieren (Einstellung „beruehrung“ geht vor)
 BERUEHR_KURZ, BERUEHR_LANG = 6, 12       # so viele Meldungen in 60 s bzw. 10 min, ohne dass jemand im Bild war: keine echten Berührungen
 BERUEHR_RUHE = 300.0                     # s ohne Meldung, bis Momo wieder auf Berührung reagiert
@@ -5102,8 +5048,7 @@ GERAEUSCH_GESPRAECH_S = 30.0               # s nach fremden Sätzen (Menschen re
 
 
 def geraeusch_frage_darf(momo, jetzt):
-    """Darf Momo nach einem unbekannten Geräusch fragen? Nicht bei Musik im Raum (29: Tom spielte Gitarre,
-    Momo fragte „Was brummt da?“), nicht während Menschen miteinander reden und nicht im Telefonat."""
+    """Darf Momo nach einem unbekannten Geräusch fragen? Nicht bei Musik im Raum, nicht während Menschen miteinander reden und nicht im Telefonat."""
     if getattr(momo, "raum_musik_an", False) or jetzt - getattr(momo, "raum_musik_t", -1e9) < GERAEUSCH_MUSIK_S: return False
     if jetzt < getattr(momo, "telefon_bis", 0.0) or jetzt < getattr(momo, "medien_bis", 0.0): return False
     if sum(1 for t in getattr(momo, "fremd_t", []) if jetzt - t < GERAEUSCH_GESPRAECH_S) >= 2: return False
@@ -5130,7 +5075,7 @@ BERUEHRT = {"stroke": ["Hihi, das kitzelt!", "Oh, das ist schön.", "Mehr davon!
 def hoeren(karte, schwelle, spricht):
     """Sätze aus sprachbefehl_test.saetze. Darin ist nie Ton, der aufgenommen wurde, während Momo sprach (Marke je Block, siehe dort).
     Ein Satz, der fertig wird, während Momo spricht, ist darum ein Satz des Menschen: entweder beendet von Momos Sprechbeginn
-    18:52:16 „nicht ausgewertet“)."""
+    (der Mensch redete, als Momo anfing) oder aus dem Rückstand."""
     for art, pcm in hoer.saetze(karte, schwelle, stumm=spricht):
         if spricht.is_set():
             if art != "satz": continue     # Sprechbeginn, Ruf und Kurzes während Momos Rede: nichts (seine eigene Stimme)
@@ -5224,6 +5169,7 @@ class Koerper:
                     print("  Hals: kein Bus-Adapter mit den IDs 30–33 gefunden, Kopf folgt nicht", flush=True)
             except Exception as e:
                 print("  Hals nicht verfügbar:", repr(e)[:100], flush=True)
+        # Arme am Jetson: nur suchen und Stellung lesen; ohne Einrichtung bleiben sie stromlos
         self.arme = None
         try:
             import gestik_anschluss
@@ -5285,7 +5231,7 @@ class Momo:
 
     def fremde_stimme(self, name):
         """Passt die Stimme des eben gehörten Satzes sicher nicht zu name (deutlich andere Tonhöhe, stimmerkennung.anders_hoch)?
-        antwortete „Klar, du bist Tom“."""
+        → "höher", "tiefer" oder ""."""
         sl = (getattr(STIMMEN, "LETZTER", None) or {}) if STIMMEN and not self.gast else {}
         if not name or name not in (sl.get("veto") or []) or time.time() - sl.get("t", 0) > 8: return ""
         return "höher" if (sl.get("f0") or 0) > (getattr(STIMMEN, "_F0", {}).get(name) or 0) else "tiefer"
@@ -5368,6 +5314,7 @@ class Momo:
 
     def sprecher_belegt(self):
         """Darf der Satz, den Momo gerade gehört hat, dem Gesprächspartner zugerechnet werden (fürs Lernen)?
+        Stimme vor Bild: Hat die
         Stimmerkennung den Satz jemandem zugeordnet, entscheidet sie, auch gegen das Gesicht im Bild. Ohne erkannte Stimme zählt das
         Gesicht nur, wenn dieser Mensch allein im Bild ist und Momo ansieht; sonst gilt der Partner noch PARTNER_HALTEN s (Kopf kurz
         weggedreht). Läuft ein Fernseher, zählt nur die Stimme."""
@@ -5376,8 +5323,6 @@ class Momo:
         if self.fremde_stimme(p): return False       # die Tonhöhe passt nicht zu ihm: es sprach jemand anderes
         wer = Momo.stimme_jetzt(self)
         if wer and wer == p and mehrere_im_raum() and not stimme_deutlich():
-            # Marc sagte „Ich bin Max“, die Stimme ging mit 0,55 (genau auf der Grenze) an Tom, daraus wurde
-            # „Tom nennt seinen Namen Max“. Sind mehrere Menschen da, zählt die Stimme fürs Lernen nur deutlich über der Grenze.
             print(f"  Wer spricht: Stimme nur knapp {p} ({stimme_wert():.2f}) und mehrere Menschen im Raum: Satz nicht {p} zugerechnet", flush=True)
             return False
         if wer: return wer == p
@@ -5596,9 +5541,8 @@ class Momo:
             return "ok"
         if name == "merken":
             # Fakten über einen Menschen nur, wenn Momo ihn kennt (Einwilligung beim Kennenlernen); der Name wird auf die gespeicherte
+            # Schreibweise gebracht. Wissen über die Welt (person = Wissen) geht immer.
             pers = str(args.get("person", "?") or "?").strip()
-            # am Gerät: aus dem verhörten „Let's see my bits.“ (als zu unsicher zum Lernen markiert) speicherte das große
-            # Gehirn über dieses Werkzeug „Tom ist 47 Jahre alt“ und ersetzte damit den richtigen Eintrag. Die Sperre galt nur für lernen().
             letzter_ = next((v for v in reversed(self.verlauf) if v.get("role") == "user"), None)
             if letzter_ is not None and id(letzter_) in self.unsicher:
                 r = "Nicht gespeichert: Den letzten Satz hast du nicht sicher genug verstanden. Sag nicht, dass du dir etwas gemerkt hast."
@@ -5608,8 +5552,6 @@ class Momo:
                 if not kennt:
                     r = f"Nicht gespeichert: {pers} kenne ich noch nicht (erst kennenlernen und um Erlaubnis fragen)."; print("  ", r); E("merken", r); return r
                 pers = kennt
-                # am Gerät: „Tom nennt seinen Namen Max.“ kam über dieses Werkzeug ins Gedächtnis (der Filter vom 17.11.
-                # galt nur für lernen()). Wer ein Bekannter ist, bestimmt das Kennenlernen, nicht ein Satz im Gespräch.
                 if KOSENAME_TEXT.search(str(args.get("fakt", ""))):
                     r = "Nicht gespeichert: Momi ist nur ein Kosename für dich, dein Name bleibt Momo."; print("  ", r); E("merken", r); return r
                 if name_behauptung("", str(args.get("fakt", ""))):
@@ -5699,6 +5641,8 @@ class Momo:
             m = self.musik
             if grund == "ende" and m and m.art != "radio" and len(m.liste) > 1 and m.pos + 1 < len(m.liste): m.weiter(); return
             if grund == "ende" and m and len(m.liste) > 1 and m.art != "radio": E("musik", "Liste zu Ende")
+            # Der gewählte Sender oder Titel gibt keinen Ton (Adresse tot, Format unbekannt): den nächsten Fund versuchen,
+            # höchstens drei weitere, statt gleich aufzugeben
             if grund == "fehler" and m and len(m.liste) > 1 and getattr(self, "musik_fehl", 0) < min(3, len(m.liste) - 1):
                 self.musik_fehl = getattr(self, "musik_fehl", 0) + 1
                 name = m.liste[(m.pos + 1) % len(m.liste)][0]
@@ -5761,8 +5705,7 @@ class Momo:
         return self.musik
 
     def _musik_bereit(self, titel):
-        """Rückruf aus musik.py: der erste Ton des Titels ist da. Erst jetzt sagt Momo ihn an (Soll S-M6; sagte er
-        „Hier kommt …“ und dann kam nichts). Die Musik wartet, bis er ausgeredet hat."""
+        """Rückruf aus musik.py: der erste Ton des Titels ist da. Erst jetzt sagt Momo ihn an. Die Musik wartet, bis er ausgeredet hat."""
         self.musik_fehl = 0
         m = self.musik
         if getattr(self, "ratespiel", None):                 # Musik-Ratespiel (faehigkeiten/musikraten.py): das Stück wird nicht verraten
@@ -5952,8 +5895,7 @@ class Momo:
         self.tat = (f"Du spielst gerade Musik: {musik.sprechbar(liste[0][0])}", time.time())
 
     def musik_vorschlagen(self, q, dienst, text=None, t_ende=None, funde=None, ab=0, gleich=False):
-        """Zu einer Musikrichtung Playlisten suchen, bis zu drei vorlesen und fragen, welche (/12:52: „gezielt nach
-        Playlisten suchen, sauber vorlesen und vorschlagen“). funde/ab: die nächsten drei aus einer früheren Suche."""
+        """Zu einer Musikrichtung Playlisten suchen, bis zu drei vorlesen und fragen, welche. funde/ab: die nächsten drei aus einer früheren Suche."""
         if dienst not in ("youtube", "soundcloud"):           # Richtung ohne Dienst (aus „meine Musik“): Radio mit dieser Richtung
             self.musik_start(musik.wunsch("spiel " + q) or {"art": "radio", "q": q, "tag": True}, text, t_ende); return
         if funde is None:
@@ -6004,8 +5946,7 @@ class Momo:
         threading.Thread(target=lauf, daemon=True).start()
 
     def musik_waehlen(self, fund, text=None, t_ende=None, still=False, weitere=None):
-        """weitere: die anderen Funde derselben Suche. Ist der gewählte ein einzelner Titel oder Mix, kommen sie danach der Reihe nach
-       ."""
+        """weitere: die anderen Funde derselben Suche. Ist der gewählte ein einzelner Titel oder Mix, kommen sie danach der Reihe nach."""
         self.dialog = None
         name = " ".join(musik.sprechbar(fund[0]).split()[:8])
         print(f"  Musik: gewählt: {fund[0]}"); E("musik", f"gewählt: {name}")
@@ -6168,11 +6109,11 @@ class Momo:
             if JA.search(k) and len(k.split()) <= 5 and getattr(self, "letzter_sicher", True):
                 self.dialog = None; print("  Ausschalten: Ja auf die Rückfrage")
                 self.hoere("Momo, schalt dich aus.", t_ende=t_ende, bestaetigt=True); return True
-            # Den Befehl auf die Rückfrage hin wiederholt („Schalt dich aus!“, ohne „Momo“): auch das ist die Bestätigung. Am Gerät
-            # Rückfrage, dann dreimal „Befehl ohne Momo – sag: Momo, schalt dich aus“, Momo blieb an.
+            # Den Befehl auf die Rückfrage hin wiederholt („Schalt dich aus!“, ohne „Momo“): auch das ist die Bestätigung.
             if AUS.search(k) and not AUS_VORBEHALT.search(k) and len(k.split()) <= 8:
                 self.dialog = None; print("  Ausschalten: Befehl auf die Rückfrage wiederholt – gilt als Ja")
                 self.hoere("Momo, schalt dich aus.", t_ende=t_ende, bestaetigt=True); return True
+            # Nur undeutlich gehörtes kurzes Ja: einmal deutlich nachfragen. Ein zweites kurzes Ja nach der Nachfrage gilt – dreimal bestätigt (Befehl mit Namen, zweimal Ja).
             if JA.search(k) and len(k.split()) <= 3:
                 if d.get("nachgefragt"):
                     self.dialog = None; print("  Ausschalten: nach der Nachfrage wieder Ja (undeutlich) – gilt")
@@ -6521,11 +6462,11 @@ class Momo:
         return True
 
     def bild_nachfragen(self, text, url, lokal):
-        """Das lokale Seh-Modell war sich nicht sicher: dasselbe Bild an das große Gehirn auf dem EIGENEN Server (Tom
-        ai.example.com, nie ein fremder Dienst). Nicht im Gäste-Modus. MOMO_BILD_FERN=0 schaltet es ab. Nimmt der Server keine
+        """Das lokale Seh-Modell war sich nicht sicher: dasselbe Bild an das große Gehirn auf dem EIGENEN Server. Nicht im Gäste-Modus. MOMO_BILD_FERN=0 schaltet es ab. Nimmt der Server keine
         Bilder (HTTP 400), bleibt es bei der lokalen Antwort, und Momo versucht es eine Stunde nicht wieder."""
         q = None if self.gast else fern_gehirn()
         if not (BILD_FERN and q and url) or time.monotonic() < FERN.get("ohne_bild", 0.0): return None
+        # ohne „mit meinem großen Gehirn“
         self.sprechen("Moment, ich schau nochmal genauer hin.", auftakt="nachdenklich", woertlich=True)
         n = [{"role": "system", "content": "Du bist Momo, ein kleiner Roboter. Alles, was du schreibst, wird laut gesprochen. Das Bild zeigt, was deine Kamera gerade sieht. "
               "Beantworte die Frage aus dem Bild: kurz und konkret, höchstens zwei Sätze, auf Deutsch. Nenne nur, was eindeutig zu sehen ist. Erkennst du es auch nicht, sag das ehrlich."},
@@ -6871,6 +6812,7 @@ class Momo:
     def lern_person(self):
         """Für wen gilt der Lernstand? Die erkannte Stimme, sonst der bekannte Mensch im Bild. Im Gäste-Modus niemand."""
         if self.gast: return None
+        # Getippt: der Mensch hinter dem Konto
         if getattr(self, "letzte_konsole", False): return konsole_person()
         wer = Momo.stimme_jetzt(self) if (not mehrere_im_raum() or stimme_deutlich()) else None
         if not wer: wer = SEHEN.SICHT.get("person") if SEHEN else None
@@ -7487,7 +7429,6 @@ class Momo:
                 self.merken_frage = None
                 print(f"  Kennenlernen: {name} sagt Nein, nichts gespeichert")
                 return text, wahl(S_NICHT)
-
             vor_ihm_ = False
             try: vor_ihm_ = bool(SEHEN.schaut_her(min_groesse=NAH_GENUG) and SEHEN.schaut_an(5.0))
             except Exception: pass
@@ -7518,7 +7459,7 @@ class Momo:
                     return text, wahl(S_GEMERKT).format(n=name)
                 self.merken_frage = (name, jetzt)            # Frage bleibt offen: nochmal Ja genügt
                 return text, wahl(S_MEHRERE if "mehrere" in r or "allein" in r else S_UNSCHARF)
-            # gespeichert): bei der Frage bleiben und sie höchstens zweimal wiederholen, dann freundlich lassen.
+            # Weder Ja noch Nein: bei der Frage bleiben und sie höchstens zweimal wiederholen, dann freundlich lassen.
             if not vorstellung(text) and not WER_BIN_ICH.search(text) and len(text.split()) <= 8:
                 self.merken_offen_n = getattr(self, "merken_offen_n", 0) + 1
                 if self.merken_offen_n > 2:
@@ -7528,6 +7469,9 @@ class Momo:
                 self.merken_frage = (name, jetzt)
                 print(f"  Kennenlernen: weder Ja noch Nein von {name} („{text[:40]}“), fragt noch einmal ({self.merken_offen_n}/2)")
                 return text, S_DARF_NOCHMAL[0].format(n=name)
+        # „Momo, wie heiße ich?“ / „Kennst du mich?“: Kennt er den
+        # Menschen (Gesicht oder eben erkannte Stimme), sagt er den Namen. Kennt er ihn nicht, sagt er das und fragt nach dem
+        # Namen; damit beginnt das Kennenlernen.
         if WER_BIN_ICH.search(text) and len(text.split()) <= 8:
             kennt = person if (g and person not in (None, "?")) else (self.stimme_person[0] if self.stimme_person[0] and jetzt - self.stimme_person[2] < 8 else None)
             if kennt: return text, f"Du bist {kennt}."
@@ -7536,6 +7480,7 @@ class Momo:
             return text, S_KENN_NICHT[0]
         if not sieht_fremd:
             # Stellt sich jemand vor, den Momo gerade nicht sieht (und nicht an der Stimme kennt): sagen, was fehlt, und
+            # den Namen 2 Minuten behalten.
             nv = vorstellung(text) if sicher and not g and not self.kennt_wohl() else None
             if not nv and sicher and not g and jetzt - getattr(self, "name_gefragt_t", 0) < 60: nv = nur_name(text)
             bek_ = self.bekannter(nv) if nv and hasattr(self, "bekannter") else None
@@ -7549,6 +7494,8 @@ class Momo:
                 print(f"  Kennenlernen: Name gehört ({self.vorgestellt[0]}), sieht die Person aber nicht: bittet sie vor die Kamera")
                 E("info", f"Name gehört: {self.vorgestellt[0]} – sieht die Person aber nicht")
                 return text, wahl(S_ZEIG_DICH).format(n=self.vorgestellt[0])
+            # Momo hält das Gesicht für jemanden, den er kennt, aber die Person stellt sich klar mit einem anderen Namen vor: dem Menschen glauben, nicht der Gesichts-Erkennung. Sonst lernt er
+            # Neue nie kennen, die einem Bekannten ähnlich sehen. Gespeichert wird weiter erst nach dem Ja.
             anders = vorstellung(text, gruss_noetig=True) if sicher and g and person not in (None, "?") else None
             if anders and anders.lower() != str(person).lower() and anders.lower() not in {n.lower() for n in SEHEN.namen()}:
                 anders = anders[:1].upper() + anders[1:]
@@ -7585,8 +7532,7 @@ class Momo:
             return text, (wahl(S_UNDEUTLICH_NAME) if frage_kam else None)
         name = name[:1].upper() + name[1:]
         if name.lower() in {n.lower() for n in getattr(SEHEN, "namen", list)()}:
-            # Ein Fremder sagt „Ich bin Tom“: ein Ja hätte das fremde Gesicht unter Tom gespeichert. Es gibt aber andere Toms
-            # – Momo fragt nach einem Zusatz und speichert unter dem vollen Namen.
+            # Ein Fremder sagt „Ich bin Tom“: ein Ja hätte das fremde Gesicht unter Tom gespeichert. Es gibt aber andere Toms – Momo fragt nach einem Zusatz und speichert unter dem vollen Namen.
             self.namensvetter = (name, jetzt)
             print(f"  Kennenlernen: Gesicht unbekannt, nennt sich {name} (Name schon vergeben) → fragt nach Nachname oder Rufnamen", flush=True)
             E("info", f"Namensvetter: {name} – fragt nach einem Zusatz")
@@ -7597,8 +7543,7 @@ class Momo:
         return text, wahl(S_DARF).format(n=name)
 
     def eigene_worte(self, text, mensch=None, frei=None):
-        """Fester Satz → Momos eigene Worte, wenn das große Gehirn auf eigenem Server da ist (, „auch
-        seine festen Sätze sind Quatsch, er muss individuell agieren“). Gleicher Inhalt, passend zur Lage und zum Gespräch.
+        """Fester Satz → Momos eigene Worte, wenn das große Gehirn auf eigenem Server da ist. Gleicher Inhalt, passend zur Lage und zum Gespräch.
         Kommt in EIGEN_WORTE_S nichts Brauchbares, bleibt der feste Satz. Die Frage nach der Einwilligung bleibt wörtlich."""
         if not EIGENE_WORTE or mensch or WOERTLICH.search(text) or self.gast: return text, None
         q = fern_gehirn()
@@ -7623,12 +7568,9 @@ class Momo:
             ue = je.get("usage") or {}
             ST(q.get("MODELL"), f"Server {q.get('NAME')}", ue.get("prompt_tokens"), ue.get("completion_tokens"), n, neu)
             neu = sauber(re.sub(r"<think>.*?</think>", "", neu, flags=re.S)).strip().strip("„“\"")
-            # am Gerät: „Hey Tom, schön dass“ – die Umformulierung brach ab und wurde so gesprochen. Abgeschnitten
-            # (Ende „length“ oder kein Satzzeichen am Schluss, obwohl die Vorlage eines hat): der feste Satz bleibt.
             if je["choices"][0].get("finish_reason") == "length" or (text.rstrip()[-1:] in ".!?" and neu[-1:] not in ".!?…"):
                 if je["choices"][0].get("finish_reason") == "length": kontext_lernen({"schluss": "length", "ein": ue.get("prompt_tokens"), "aus": ue.get("completion_tokens")}, 300)
                 print(f"  (eigene Worte: Antwort abgeschnitten – „{neu[-40:]}“ –, fester Satz bleibt)"); return text, None
-            # aus der Frage „Welche Musik hörst du gern?“ wurde eine Aussage über sich selbst. Frage bleibt Frage.
             if 2 <= len(neu) <= 220 and not re.search(r"[\[\]{}]", neu) and not (mensch and ist_echo(neu, mensch)) \
                     and (frei or ("?" in neu) == ("?" in text)):
                 if lauf_prahlerei(neu) and not laufen_frei():
@@ -7642,8 +7584,7 @@ class Momo:
         return bool(self.stumm_modus)
 
     def stumm_setzen(self, an, woher=""):
-        """Stumm-Modus („Schalter silent mode on off. Silent off, dann antwortet er über Lautsprecher,
-        silent on nur über Terminal im Dashboard. Dient auch zum Testen.“): an = Momo hört, denkt und antwortet wie immer,
+        """Stumm-Modus: an = Momo hört, denkt und antwortet wie immer,
         aber nur als Text auf den Seiten; aus dem Lautsprecher kommt nichts. Gilt bis zum Ausschalten oder Neustart."""
         an = bool(an)
         if an == self.stumm_modus: return
@@ -7655,8 +7596,7 @@ class Momo:
         print("  " + txt); E("info", txt)
 
     def laut_befehl(self, text, t_ende=None):
-        """„Sprich leise / lauter / laut“: Lautstärke der Stimme in drei Stufen, fest im Programm (
-        „spreche laut“ nur „Ich spreche schon laut“ und änderte nichts). → True, wenn der Satz so ein Befehl war."""
+        """„Sprich leise / lauter / laut“: Lautstärke der Stimme in drei Stufen, fest im Programm. → True, wenn der Satz so ein Befehl war."""
         if STUMM_BITTE.search(text):                           # „Stumm-Modus an“, „antworte nur als Text“ / „Stumm-Modus aus“
             if re.search(r"\b(aus|off|beenden|ende)\b", text, re.I):
                 self.stumm_setzen(False, "auf Zuruf"); self.sprechen("Okay, du hörst mich wieder.", mensch=text, t_ende=t_ende)
@@ -7730,6 +7670,7 @@ class Momo:
             self.rede_gestik = None                    # vorgemerkte Geste des Gehirns gilt nur für diese Antwort
             self.rede_kopf = kopf_geste(text)
             print(f"  Momo ({'eigene Worte über ' + von + ', Vorlage: ' + fest if von else 'fester Satz'}): {text}"); E("zustand", "spricht"); E("antwort", text)
+            # Gefragt hat er, wenn die Vorlage eine Frage ist. Die eigenen Worte des großen Gehirns hängten Fragen an; blieb sie unbeantwortet, schmollte er, obwohl nichts passiert war.
             self.frage_zuletzt = fest.rstrip().endswith("?") or (bool(mensch) and text.rstrip().endswith("?"))
             try:
                 if self.stimme and not self.nur_text(): self.stimme.sprich_fest(in_saetze(text), self.spricht, self._auftakt)
@@ -7748,7 +7689,7 @@ class Momo:
 
     def ruhe_abwarten(self):
         """Vor jedem Satz (stimme._abspielen): Spricht gerade jemand, wartet Momo, bis RUHE_PAUSE s Ruhe ist, höchstens RUHE_MAX s – und schaut dabei
-        zuhörend. Nicht bei laufendem Fernseher oder Musik (dort ist immer „Sprache“). ."""
+        zuhörend. Nicht bei laufendem Fernseher oder Musik (dort ist immer „Sprache“)."""
         if not RUHE_WARTEN or not hasattr(hoer, "spricht_jemand") or self.musik_an() or time.monotonic() < getattr(self, "medien_bis", 0.0): return
         if not hoer.spricht_jemand(RUHE_PAUSE): return
         t0 = time.monotonic()
@@ -7778,8 +7719,7 @@ class Momo:
         threading.Thread(target=warten, daemon=True).start()
 
     def ausschalten(self, text, t_ende=None, bestaetigt=False):
-        """Ausschalten in zwei Schritten. Schritt 1: Momo fragt zurück, auch ohne „Momo“ im Satz
-       . Schritt 2 (bestaetigt: Ja auf die Rückfrage): still ohne Zeitgrenze (zur_ruhe)."""
+        """Ausschalten in zwei Schritten. Schritt 1: Momo fragt zurück, auch ohne „Momo“ im Satz. Schritt 2 (bestaetigt: Ja auf die Rückfrage): still ohne Zeitgrenze (zur_ruhe)."""
         if bestaetigt: Momo.zur_ruhe(self, text, t_ende, True); return
         self.dialog = {"art": "aus_sicher", "t": time.monotonic()}
         print("  Ausschalten: Befehl verstanden – fragt zurück, ob er sich wirklich ausschalten soll"); E("info", "Ausschalten: Rückfrage")
@@ -7865,6 +7805,8 @@ class Momo:
         """Ein Satz vom Menschen (Mikrofon oder Konsole): fester Ablauf (Kennenlernen) oder freie Antwort von Qwen3.
         sicher=False: Whisper war sich nicht sicher – dann werden daraus keine Namen und keine Zustimmung gelesen."""
         self.letzte_konsole = t_ende is None and sicher          # getippt in der Live-Ansicht (angemeldet): gilt mehr als Gehörtes
+        # Whisper schreibt bekannte Namen manchmal anders („Stefan“ statt „Tom“): steht der Bekannte vor der Kamera,
+        # gilt sein gespeicherter Name.
         if time.monotonic() - getattr(self, "geste_t", -99.0) < 4.0 and len(text.split()) <= 2 and (JA.search(text) or NEIN.search(text)) and self.frage_offen() is None:
             print("  (das gesprochene Ja oder Nein kam zur Geste dazu: schon beantwortet)"); return
         try: self.geste_werte(text)                          # Kopfbewegung zu einem gesprochenen Ja/Nein mitschreiben (Schwellen einstellen)
@@ -7913,6 +7855,7 @@ class Momo:
                     self.dialog = {"art": "person_umbenennen", "alt": alt_, "name": neu_n, "t": time.monotonic()}
                     print(f"  Mensch umbenennen: „{alt_}“ → „{neu_n}“ – Rückfrage", flush=True)
                     self.sprechen(S_PERSON_UMBENENNEN_FRAGE[0].format(alt=alt_, n=neu_n), auftakt="neugierig", mensch=text, t_ende=t_ende, woertlich=True); return
+        # Mehrere Befehle in einer Zeile: alle eintragen.
         neu_ = []
         for ms_ in (SCHREIBWEISE.finditer(text) if getippt_ else ()):
             a_, b_ = ms_.group("a") or ms_.group("a2"), ms_.group("b") or ms_.group("b2")
@@ -7923,6 +7866,7 @@ class Momo:
             self.sprechen(f"Okay, {ziel_} schreibe ich ab jetzt richtig. Das gilt für alles, was ich höre, auch wenn jemand anderes {alt_} heißt.", mensch=text, t_ende=t_ende, woertlich=True); return
         text = schreibweisen_anwenden(text)
         text = GENIESST.sub(lambda m: f"{m.group(1)}{m.group(2)} geniest", text)
+        # Veralbern zuerst prüfen. Getipptes wird hier nur als Wahrheit vermerkt.
         v_ = self.veralbern(text, sicher)
         if v_:
             self.sprechen(v_, auftakt="skeptisch", mensch=text, t_ende=t_ende, woertlich=True); self.aktiv = time.monotonic(); return
@@ -7933,6 +7877,8 @@ class Momo:
                 if w != da and difflib.SequenceMatcher(None, w.lower(), da.lower()).ratio() >= 0.72:
                     text = re.sub(rf"\b{re.escape(w)}\b", da, text)
         self.letzter_sicher = sicher
+        # Ausschalten geht vor allem anderen. sim_aus: bei offener Musik-Rückfrage wurde „schalt dich“ als Musikrichtung gesucht, beim Dolmetschen
+        # wurde der Befehl übersetzt, ein bockiger Momo schwieg. „Momo, mach aus“ bei laufender Musik bleibt der Musik-Befehl.
         if self.dialog and self.dialog.get("art") == "aus_sicher" and not bestaetigt and self.dialog_antwort(text, t_ende): return
         if (bestaetigt or aus_gemeint(text)) and (bestaetigt or musik is None or not musik.befehl(text, self.musik_an())):
             Momo.ausschalten(self, text, t_ende, bestaetigt); return
@@ -7944,6 +7890,8 @@ class Momo:
             if a_:
                 print("  Lernstand gefragt", flush=True); self.sprechen(a_, mensch=text, t_ende=t_ende, woertlich=True); return
         if re.fullmatch(r"\W*(hey |hallo |he |na )?momo\W*", text, re.I) and not self.bockig_seit and not self.merken_frage:
+            # Nur sein Name: kurz melden statt etwas zu erfinden
+            # Eben aufgewacht: nach Tageszeit und mit Namen, wenn er weiß, wer ruft.
             if time.monotonic() - getattr(self, "frisch_wach", 0.0) < 60:
                 wer_ = Momo.stimme_jetzt(self) or (SEHEN.SICHT.get("person") if SEHEN is not None and SEHEN.SICHT.get("gesicht") else None)
                 self.sprechen(ruf_wach_satz(wer_ if wer_ not in (None, "?") else None), auftakt="neugierig", mensch=text, t_ende=t_ende); return
@@ -7964,10 +7912,7 @@ class Momo:
             gehoert = gehoert if gehoert in SYSTEM_SPRACHE or gehoert == "vi" else "de"
             lp_ = hoer.LETZTE.get("logprob") if hasattr(hoer, "LETZTE") else None
             neu = sprach_wechsel(self.rede_sprache, gehoert, getattr(self, "fremd_vorher", None), lp_, len(re.findall(r"\w+", text)))
-            # Vietnamesisch auch bei Bekannten (sim_vi V1/V4:
-            # ein Bekannter sprach Vietnamesisch, Momo blieb deutsch). Die Regel vom 23.11. galt Whispers englischer Übersetzung deutscher
-            # Sätze; Vietnamesisch gilt nur mit vietnamesischen Zeichen im Text oder sicherem zweiten Durchgang (FLEURS 15.11.: 0 von 147
-            # deutschen Sätzen verdächtig).
+            # Vietnamesisch auch bei Bekannten.
             if neu not in ("de", "vi", self.rede_sprache) and not self.fremd_wechsel_erlaubt():
                 print(f"  (Sprache {neu} gehört, aber von einem Bekannten: Bekannte wechseln die Sprache nur auf Bitte)", flush=True)
                 neu = self.rede_sprache
@@ -7991,9 +7936,7 @@ class Momo:
             self.senden({"t": "gaze", "x": random.choice([-0.8, 0.8]), "y": -0.2}); return
         if HOERTEST.search(text) and len(text.split()) <= 5:
             threading.Thread(target=self.hoertest, kwargs={"leise": bool(HOERTEST_LEISE.search(text))}, daemon=True).start(); return
-        # Bitte um einen Witz geht vor einer offenen oder alten Rückfrage (
-        # dann aber nix“; sim_witz: bei offener Musik-Rückfrage wurde „Erzähl mal einen Witz“ als Musikrichtung „erzähl witz“ gesucht, bei
-        # jeder anderen gespeicherten Rückfrage – auch abgelaufen – ging der Satz ans Gehirn). Nur das kurze „Noch einen!“ wartet, solange
+        # Bitte um einen Witz geht vor einer offenen oder alten Rückfrage. Nur das kurze „Noch einen!“ wartet, solange
         # eine Rückfrage offen ist (könnte die Antwort darauf sein).
         if ((self.sprache or "de") == "de" and time.monotonic() - getattr(self, "witz_t", -1e9) < WITZ_NOCH_S and not self.dialog_offen()
                 and witz_nicht_gehoert(text)):
@@ -8062,8 +8005,6 @@ class Momo:
             if wer in (None, "?"): wer = self.kennt_wohl()
             if getattr(self, "letzte_konsole", False): wer = konsole_person() or wer      # getippt: der Angemeldete, nicht das Gesicht vor der Kamera
             if mk and not vg and mehrere_im_raum() and not getattr(self, "letzte_konsole", False):
-                # Name am falschen Gesicht, Besucher veralbert Momo. Mit mehreren Menschen im Raum gilt nur eine deutlich erkannte
-                # Stimme als Absender; sonst merkt er sich nichts (getippt in der Live-Ansicht geht immer).
                 st_ = Momo.stimme_jetzt(self)
                 if not (st_ and stimme_deutlich()):
                     print(f"  Merken auf Bitte: mehrere Menschen im Raum, Absender nicht sicher (Stimme {st_ or 'nicht erkannt'}, {stimme_wert():.2f}): nicht gemerkt")
@@ -8198,8 +8139,7 @@ class Momo:
     def kennt_wohl(self):
         """Spricht hier wahrscheinlich jemand, den Momo kennt, auch wenn das Gesicht gerade als unbekannt gilt?
         Ja, wenn er die Stimme erkannt hat (letzte 60 s) oder in den letzten 2 Minuten ein bekanntes Gesicht gesehen hat.
-        Sind mehrere Menschen im Raum, zählt nur die Stimme dieses Satzes: das unbekannte Gesicht ist dann wohl ein anderer Mensch
-       ."""
+        Sind mehrere Menschen im Raum, zählt nur die Stimme dieses Satzes: das unbekannte Gesicht ist dann wohl ein anderer Mensch."""
         if mehrere_im_raum(): return Momo.stimme_jetzt(self)
         if self.stimme_person[0] and time.time() - self.stimme_person[2] < 60: return self.stimme_person[0]
         if SEHEN and time.time() - SEHEN.SICHT.get("bekannt_t", 0) < 120: return SEHEN.SICHT.get("bekannt_wer")
@@ -8226,6 +8166,8 @@ class Momo:
             import leute
             sicht += leute.satz(andere if andere and time.time() - andere["t"] < 5 else None,
                                 SEHEN.SICHT.get("menschen", 0) if time.time() - SEHEN.SICHT.get("dinge_t", 0) < 30 else 0)
+        # Nur wenn nach Sichtbarem gefragt wird. Stand die Liste in jeder Lage, redete Momo ungefragt davon („Was ist mit
+        # der Topfpflanze?“ dreimal in vier Minuten) und auch von Fehlfunden.
         if SEHEN and time.time() - SEHEN.SICHT.get("dinge_t", 0) < 6 and SCHAU.search(getattr(self, "letzter_text", "")):
             import dinge
             ds = dinge.satz(SEHEN.SICHT.get("dinge") or [])
@@ -8253,8 +8195,10 @@ class Momo:
         sprach = (" Der Mensch spricht gerade Vietnamesisch. Du verstehst es, kannst es aber noch nicht aussprechen: antworte auf Deutsch."
                   if getattr(self, "sprache", "de") == "vi" and not self.kann_vi() else "")
         ant = ""
+        # ehrlich bleiben, wenn die Servos nicht antworten; aber nur, wenn es gerade um die Antennen geht
         if self.ant is not None and len(getattr(self.ant, "da", [])) < 2 and re.search(r"antenne|wackel|fühler", getattr(self, "letzter_text", ""), re.I):
             ant = " Deine Antennen bewegen sich gerade nicht (die Servos antworten nicht). Behaupte nicht, dass sie wackeln."
+        # Was er wirklich gerade tut und zuletzt getan hat (Fahrplan Schritt 4).
         wach = int((time.monotonic() - getattr(self, "start_t", time.monotonic())) / 60)
         tat = getattr(self, "tat", None)
         selbst = " Was du gerade tust: zuhören und zuschauen." + (f" Eingeschaltet bist du seit {wach} Minuten." if wach < 600 else "")
@@ -8263,15 +8207,12 @@ class Momo:
             selbst += f" Zuletzt getan (um {time.strftime('%H:%M', time.localtime(tat[1]))} Uhr): {tat[0]}"
         sz = getattr(self, "szene", None)                 # was eben mit ihm los war, damit er es erklären kann
         szene = f" {sz[0]}" if sz and time.monotonic() - sz[1] < 180 else ""
-        # Ort und Sommer-/Winterzeit dazu (
-        # kennen und immer korrekt antworten“). Die Uhr kommt vom Jetson (Zeitzone des Systems), der Ort aus den Einstellungen.
+        # Ort und Sommer-/Winterzeit dazu. Die Uhr kommt vom Jetson (Zeitzone des Systems), der Ort aus den Einstellungen.
         t += f" ({'Sommerzeit' if time.localtime().tm_isdst > 0 else 'Winterzeit'})" + (f". Du stehst gerade in {SUCH_ORT}" if SUCH_ORT else "")
         # Zuhause oder unterwegs. Der Ort kommt aus
         # den Einstellungen (Standort = Zuhause); ob er den Raum an seinen Gegenständen wiedererkennt, aus dem letzten Raum-Blick.
         rk = BILD.get("raum_kennt") or ("", [], 0)
         frisch = time.time() - rk[2] < 3600
-
-        # wenn er mal woanders ist“. Ob er zuhause ist, sagt zuerst das Netz, in dem er hängt (ort.py), sonst die Einstellungen.
         oa, on = ort_stand()
         if zuhause_jetzt():
             t += f". Hier bist du zuhause: Du wohnst hier ({wohnt()}), der Raum, in dem du stehst, ist dein Zuhause"
@@ -8283,8 +8224,7 @@ class Momo:
             elif oa == "fremd": t += ": Du hängst in einem Netz, das du nicht kennst. Wo genau du bist, weißt du nicht; fragt dich jemand, sag das und frag, wo ihr seid"
             t += f". Dein Zuhause ist {wohnt()}"
             if frisch and rk[0] == "nein": t += ". Den Raum, in dem du stehst, kennst du noch nicht"
-        # Fernseher wahrnehmen, aber nicht ansprechen (
-        # Menschen im TV antworten ihm natürlich nicht.“): steht in seiner Lage, so kann er auch sagen, dass gerade ein Film läuft.
+        # Fernseher wahrnehmen, aber nicht ansprechen: steht in seiner Lage, so kann er auch sagen, dass gerade ein Film läuft.
         if SEHEN and hasattr(SEHEN, "schirm_laeuft") and SEHEN.schirm_laeuft(20):
             sicht += (" Vor dir läuft ein Fernseher oder Bildschirm, darauf " + ("ist ein Mensch" if (SEHEN.SICHT.get("schirm_n") or 1) == 1 else "sind Menschen")
                       + " zu sehen. Das ist ein Film oder Video: Die Menschen dort sehen und hören dich nicht und antworten dir nicht. Du sprichst sie nicht an.")
@@ -8309,9 +8249,12 @@ class Momo:
             self.sprechen(S_SUCHE_FEHLT[0], auftakt="verlegen", mensch=text, t_ende=t_ende); return False
         self.sprechen(wahl(S_SUCHE_START), auftakt="nachdenklich", mensch=text, t_ende=t_ende)
         schwarz = (SEHEN.namen() if SEHEN else []) + self.mem.personen()
+        # Recherche = Seiten wirklich lesen.
         gross = fern_gehirn() is not None and not self.gast
         if gruendlich is None: gruendlich = gross or bool(GRUENDLICH.search(text))
         r = wissen.suchen(q, schwarz, gruendlich, ereignis=E, platz=6000 if gross else 1800, frage=text)
+        # Zweiter Anlauf: Kam nichts oder ließ sich bei einer Recherche keine Seite lesen, stellt er die Frage
+        # einmal anders, bevor er aufgibt. Höchstens eine weitere Anfrage; ist die Suche selbst nicht erreichbar, keine.
         if "nicht erreichbar" not in r and "nicht eingerichtet" not in r and (not r.startswith("Suchergebnisse") or (gruendlich and "Aus den Seiten gelesen" not in r)):
             q2 = self.anfrage_anders(q, text)
             if q2:
@@ -8353,9 +8296,7 @@ class Momo:
 
     def such_folge(self, q, text):
         """Folgefrage ohne eigenen Inhalt („Das solltest du bei Google finden“, „such nochmal genauer“): nicht den Satz selbst
-        suchte Momo wörtlich nach „solltest du in fidnen“ und bekam Beispielsätze und Erotik-Seiten.
-        Mit großem Gehirn (eigener Server) schreibt es die Suchanfrage aus dem Gespräch; sonst gilt die letzte Suchanfrage,
-        ergänzt um die neuen Wörter. Ohne vorherige Suche und ohne Inhalt: None (Momo antwortet ohne Suche)."""
+        suchen, sondern das, worum es gerade geht."""
         if not such_duenn(q): return q
         alt, t_alt = getattr(self, "letzte_suche", ("", 0.0))
         frisch = alt and time.time() - t_alt < SUCH_FOLGE_S
@@ -8395,9 +8336,7 @@ class Momo:
         return kopf.format(tag=time.strftime("%A"), zeit=time.strftime("%H:%M")) + sicht
 
     def lage_vi(self):
-        """Die Lage auf Vietnamesisch (für SYSTEM_VI). Deutsch: „Lage: Donnerstag, 14:30. Du siehst und sprichst mit X. /
-        Du siehst einen Menschen, dessen Namen du nicht kennst. / Du siehst niemanden. Das Gesicht sieht … aus.
-        Gegenstände, die du siehst: … Du bist fröhlich / etwas traurig.“"""
+        """Die Lage auf Vietnamesisch (für SYSTEM_VI)."""
         tag = ("Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy", "Chủ nhật")[time.localtime().tm_wday]
         g = SEHEN.SICHT["gesicht"] if SEHEN else None
         p = SEHEN.SICHT.get("person") if SEHEN else None
@@ -8407,6 +8346,7 @@ class Momo:
         if SEHEN and g and time.time() - g["t"] < 3 and SEHEN.SICHT.get("ausdruck"):
             import dinge
             sicht += f" Khuôn mặt người đó trông {dinge.AUSDRUECKE_VI.get(SEHEN.SICHT['ausdruck'], 'bình thường')}."
+        # Gegenstände nur, wenn danach gefragt wird (wie in lage()).
         if SEHEN and time.time() - SEHEN.SICHT.get("dinge_t", 0) < 6 and re.search(r"thấy|nhìn|cái gì|gì đây|gì vậy", getattr(self, "letzter_text", ""), re.I):
             import dinge
             ds = dinge.satz(SEHEN.SICHT.get("dinge") or [], sprache="vi")
@@ -8555,6 +8495,7 @@ class Momo:
             elif not intern and not self.gast and self.gespraechspartner and not self.sprecher_belegt():
                 self.unsicher.add(id(eintrag))                   # wer das gesagt hat, ist nicht belegt: nichts daraus lernen
                 print(f"  (Sprecher nicht belegt: aus diesem Satz wird nichts über {self.gespraechspartner} gelernt)")
+            # Mehrere Menschen im Raum:
             # dem Gehirn sagen, dass der Sprecher nicht sicher ist und Behauptungen über Namen nicht übernommen werden.
             if not intern and not self.gast and not getattr(self, "letzte_konsole", False) and mehrere_im_raum():
                 ueber += HINWEIS_MEHRERE
@@ -8594,16 +8535,13 @@ class Momo:
             if not intern: n[-1]["content"] += deutsch_hinweis(text, sp) + unterbrochen_hinweis(self, time.monotonic())
             if self.stimme is not None: self.stimme.rede_sprache = sp if sp in SYSTEM_SPRACHE else "de"
             if sp in SYSTEM_SPRACHE:                                        # Englisch, Spanisch …: eigener Systemtext, eigene Lage
-                # („wenn man in Englisch antwortet, weiß er von nichts“): die fremdsprachige Lage enthielt nur
-                # Tag, Uhrzeit und wen er sieht. Jetzt kommt die volle deutsche Lage samt Gedächtnis dazu, als Notiz.
                 n = [{"role": "system", "content": SYSTEM_SPRACHE[sp]}] + self.verlauf[:-1] + \
                     [{"role": "user", "content": f"[{self.lage_fremd(sp)}]\n[{NOTIZ_SPRACHE.get(sp, NOTIZ_SPRACHE['en'])} {self.lage()}{ueber}]\n{fuer_qwen}"}]
             if sp == "vi" and self.kann_vi():                               # Vietnamesisch: eigener Systemtext, eigene Lage
                 n = [{"role": "system", "content": SYSTEM_VI}] + self.verlauf[:-1] + \
                     [{"role": "user", "content": f"[{self.lage_vi()}]" + (f"\n[{NOTIZ_SPRACHE['vi']}{ueber}]" if ueber else "") + f"\n{fuer_qwen}"}]
             if BILD["an"] and not intern and SCHAU.search(text):            # „Was ist das?“: das Gehirn schaut selbst hin
-                # Bildschirm, Handy, Laptop, Leinwand, Foto: mit 448 Punkten Breite bleibt vom Inhalt nichts übrig (Tom
-                # „auf einem Bildschirm oder Handy kann er Bilder nicht erkennen“). Dann das Bild doppelt so
+                # Bildschirm, Handy, Laptop, Leinwand, Foto: mit 448 Punkten Breite bleibt vom Inhalt nichts übrig. Dann das Bild doppelt so
                 # fein ans Gehirn geben (kostet mehr Rechenzeit; MESSEN am Jetson).
                 fein = re.search(r"bildschirm|monitor|handy|telefon|laptop|tablet|leinwand|fernseh|foto|display|video|film", text, re.I)
                 url = kamerabild(BILD_FEIN if fein else None)
@@ -8644,6 +8582,7 @@ class Momo:
                         laut = LAUTE[gefuehl(st)]
                 st = sauber(st)
                 if not st: return
+                # Wörtlich dasselbe wie in einer der letzten drei Antworten: Der Satz fällt weg; bleibt nichts übrig, läuft der zweite Versuch mit dem Hinweis darauf.
                 if not intern and len(st.split()) >= 4 and fast_gleich(satz_kern(st), eben_kerne):
                     gesprochen["doppelt"] = gesprochen.get("doppelt", 0) + 1
                     print(f"  (wörtliche Wiederholung verworfen: {st})"); return
@@ -8656,7 +8595,7 @@ class Momo:
                         print(f"  (Echo verworfen: {st}" + (f" → {neu_st})" if neu_st else ")"))
                         st = neu_st
                     if not st: return
-                # Das Modell kürzt Namen ab („Steffi“, „Steff“; im Container bei jeder Einstellung): auf den Namen der Anwesenden zurück
+                # Das Modell kürzt Namen ab („Toni“, „Tommy“; im Container bei jeder Einstellung): auf den Namen der Anwesenden zurück
                 for nm in da:
                     if nm and nm != "?" and len(nm) >= 5:
                         st = re.sub(r"\b%s\w{0,3}\b" % re.escape(nm[:4]), lambda m: nm if m.group(0) != nm and
@@ -8668,8 +8607,6 @@ class Momo:
                             st = re.sub(r",\s+%s(?=[,.!?])" % re.escape(nm), "", st)
                 # Nicht jede Antwort mit einer Frage beenden (im Container 6–8 von 8 Antworten, bei jeder Einstellung):
                 # endete die vorige Antwort mit einer Frage, fällt eine angehängte Frage jetzt weg.
-                # („er fragt trotzdem komische Sachen“): eine angehängte Frage gibt es höchstens in jeder
-                # dritten Antwort.
                 if st.rstrip().endswith("?") and gesprochen["saetze"] >= 1 and not intern \
                         and (getattr(self, "frage_zuletzt", False) or self.n_antwort % 3 != 0):
                     return
@@ -8749,6 +8686,7 @@ class Momo:
                     ergebnisse[-1] = dict(ergebnisse[-1], content=str(ergebnisse[-1]["content"]) + f"\n[Hinweis, nicht vorlesen: Die Frage war: „{text[:300]}“. Dass du nachsiehst, "
                                           "hast du schon gesagt. Beantworte jetzt genau diese Frage, ohne neue Einleitung. Passt das Ergebnis nicht dazu, sag das kurz.]")
                 n = n + [{"role": "assistant", "content": gesamt, "tool_calls": [dict(c, type="function") for c in aufrufe]}] + ergebnisse
+            # Kam auf einen eigenen Anstoß (Anknüpfen nach der Begrüßung, Einfall) nichts vom Sprachmodell, sagt Momo nichts.
             if not gesprochen["text"] and not gesprochen.get("echo") and not intern and isinstance(n_erst[-1].get("content"), str):
                 print(f"  (Sprachmodell lieferte nichts Sprechbares; roh: „{(gesamt or '').strip()[:80]}“"
                       + (f", Werkzeuge: {', '.join(c['function']['name'] for c in aufrufe)}" if aufrufe else "") + " – zweiter Versuch)")
@@ -8830,6 +8768,7 @@ class Momo:
             saetze.put(None)
             if sprecher and sprecher.is_alive(): sprecher.join()
             self.in_antwort = False
+            # Fehlt das große Gehirn, sagt Momo das NICHT. Die Anzeige oben auf jeder Seite kommt vom Wächter (verbindung.py).
             FERN.pop("wieder_da", None)
             m = {"intern": intern, "erster_satz_s": round(erster or -1, 2), "gedacht_s": round(gedacht, 2),
                  "prompt_token": ZEITEN.get("prompt_n"), "prompt_ms": round(ZEITEN.get("prompt_ms") or 0),
@@ -8909,9 +8848,7 @@ class Momo:
                          kwargs={"merken": False, "woertlich": True}, daemon=True).start()
 
     def lauf_ansage_takt(self):
-        """. Sagt, dass er scharf ist, dass Laufen wieder aus ist, warum
-        er stehen bleibt oder welche Taste fehlt (laufsteuerung.py). Wörtlich, auch im Schlaf und mit Gästen: Es geht um Bewegung.
-        Spricht er gerade, wartet die Ansage; nach einigen Sekunden verfällt sie."""
+
         if self.spricht.is_set() or self.denkt.locked() or getattr(self, "geht_aus", False) or self.ruhe_bis == float("inf"): return
         bw_ = sys.modules.get("bewegung_werkstatt")
         lauf = bw_._W[0].lauf if bw_ is not None and bw_._W else None
@@ -9063,6 +9000,7 @@ class Momo:
                               frei=gruss_aufgabe(name, frisch, self.gruesse, time.time() - vorher if vorher else None))
                 self.gruss_merken()
                 self.gespraechspartner = name
+                # Wer begrüßt wurde, darf gleich weiterreden, ohne „Momo“ zu sagen.
                 self.ruf_folge, self.ruf_nur = RUF_FOLGEN, True; self.ruf_t = time.monotonic()
                 self.ausrichten(name)                            # hinterlassene Nachrichten, verpasste Erinnerungen
                 try:
@@ -9074,15 +9012,12 @@ class Momo:
                 if HOER.get("satz_start", -1e9) > t_gruss - 1.0 or HOER.get("sprache_t", -1e9) > t_gruss:
                     print("  (nach der Begrüßung hat schon jemand gesprochen: kein Anknüpfen, Momo hört zu)"); return
                 letzt = None if self.gast else self.mem.wiki.letztes_gespraech(name)
-                # Anknüpfen an das letzte Gespräch (Soll S-X5): seit 13.11. aus, weil die freien Sätze des kleinen Modells danebenlagen.
-                # Mit dem großen Gehirn wieder an (MOMO_ANKNUEPFEN=0 schaltet es ab); ohne Server bleibt es bei der Begrüßung.
                 aufg_ = ankn_aufgabe(name, letzt) if letzt else None
                 if (EIGEN_FREI or (ANKNUEPFEN and fern_gehirn() is not None)) and aufg_ and time.time() - self.angeknuepft.get(name, 0) > 3600:   # höchstens einmal je Stunde: da weitermachen, wo wir waren
                     self.angeknuepft[name] = time.time()
                     self.antworten(aufg_, intern=True)
             elif not self.gast:
-                # Einmal fragen, nicht bei jedem Wiederfinden: das Gesicht geht beim Kopfdrehen oft kurz verloren
-
+                # Einmal fragen, nicht bei jedem Wiederfinden: das Gesicht geht beim Kopfdrehen oft kurz verloren.
                 jetzt = time.monotonic()
                 if jetzt - self.unbekannt_gefragt < UNBEKANNT_PAUSE: return
                 if self.kennt_wohl():                           # Stimme erkannt oder eben noch ein bekanntes Gesicht: nicht fragen
@@ -9559,6 +9494,7 @@ class Momo:
         if not url: return False
         t0 = time.monotonic(); BILD["bild_bis"] = t0 + BILD_HALTEN
         self.g.zeige("neugierig", immer=True)
+        # Ein Blick des Seh-Modells dauert am Jetson rund 5 s: solange nicht stumm dastehen
         vorab = threading.Thread(target=self.sprechen, args=(wahl(S_SCHAU),), kwargs={"auftakt": "neugierig", "merken": False, "woertlich": True}, daemon=True)
         vorab.start()
         def frage(aufgabe, bild, schema, n):
@@ -9589,8 +9525,7 @@ class Momo:
             if d: d["bis"] = min(d["bis"], time.time() + 2.0)      # noch kurz dort bleiben, dann wieder zum Menschen
 
     def selbst_gesehen(self, art, wie):
-        """Ein Video, eine Simulation oder ein Foto von Momo ist zu sehen: Zustand setzen und Fernseh-Modus an (die Stimme im Video
-        erzählt als Momo, sie spricht nicht mit ihm; antwortete er ihr Satz für Satz)."""
+        """Ein Video, eine Simulation oder ein Foto von Momo ist zu sehen: Zustand setzen und Fernseh-Modus an."""
         neu = selbstbild.stand(art, time.time(), getattr(self, "selbst_bild", None))
         if not neu: return
         erst = not selbstbild.laeuft(getattr(self, "selbst_bild", None), time.time(), True)
@@ -9601,8 +9536,7 @@ class Momo:
             E("sieht", f"erkennt sich selbst ({art})")
 
     def selbst_sehen(self, text, t_ende=None):
-        """„Hier, das bist du selber“: auf den Bildschirm schauen und sagen, ob er sich erkennt („Ah, da bin ich also“
-        ohne hinzusehen). Das Bild bleibt auf dem Jetson. → True, wenn beantwortet; False: normaler Weg."""
+        """„Hier, das bist du selber“: auf den Bildschirm schauen und sagen, ob er sich erkennt. Das Bild bleibt auf dem Jetson. → True, wenn beantwortet; False: normaler Weg."""
         vorab_gesagt = False
         if not BILD["an"]:                                  # Bild-Gehirn laden, dabei nicht stumm bleiben (wie bei zeigen)
             wechsel = threading.Thread(target=gehirn_wechseln, args=(LLM_BILD,), daemon=True); wechsel.start()
@@ -9640,8 +9574,7 @@ class Momo:
             if d: d["bis"] = min(d["bis"], time.time() + 2.0)
 
     def zeigen(self, text, art, ding, t_ende=None):
-        """Jemand zeigt Momo etwas und nennt es (zeig_satz). Momo sieht hin, sagt, was er sieht, und merkt es sich unter diesem Namen
-       . → True, wenn er darauf geantwortet hat; False: normaler Weg.
+        """Jemand zeigt Momo etwas und nennt es (zeig_satz). Momo sieht hin, sagt, was er sieht, und merkt es sich unter diesem Namen. → True, wenn er darauf geantwortet hat; False: normaler Weg.
         art „nenn“ („Das ist …“) gilt nur mit „dein…“ oder kurz nach einem Zeigen oder einer Seh-Frage – sonst ist es ein gewöhnlicher
         Satz. Im Gäste-Modus sieht er hin, schreibt aber nichts."""
         jetzt = time.monotonic()
@@ -9932,9 +9865,9 @@ class Momo:
                 if still < (90 if GEHIRN_MODUS == "wechsel" else 30): continue                  # gerade im Gespräch
                 g_ = SEHEN.SICHT.get("gesicht") if SEHEN else None
                 if GEHIRN_MODUS == "wechsel" and g_ and time.time() - g_["t"] < 30: continue   # jemand ist da: das Rede-Gehirn bleibt
+                                                                                             # geladen
                 if time.monotonic() - BILD.get("raum_t", -1e9) < RAUM_TAKT: continue
-                # Nur hinsehen, wenn sich der Raum seit dem letzten Blick verändert hat und das Bild gerade ruhig ist
-
+                # Nur hinsehen, wenn sich der Raum seit dem letzten Blick verändert hat und das Bild gerade ruhig ist.
                 anders, bild_neu = SEHEN.geaendert(BILD.get("raum_bild"), 0.06) if SEHEN else (True, None)
                 if not anders: continue
                 ruhig, _ = SEHEN.geaendert(BILD.get("raum_vorher"), 0.02) if SEHEN else (False, None)
@@ -9945,9 +9878,6 @@ class Momo:
                 BILD["raum_bild"] = bild_neu
                 BILD["raum_t"] = time.monotonic()
                 t = time.monotonic()
-                # Der Raum-Blick hielt die Antwort 47,7 s auf (Modellwechsel hin 6 s, zurück 39 s), obwohl
-                # das große Gehirn in 0,8 s antwortete. Denkt Momo über das große Gehirn, belegt der Raum-Blick nur noch das
-                # lokale Modell (LOKAL) und nicht mehr das Reden (self.denkt).
                 import contextlib
                 with (contextlib.nullcontext() if fern_gehirn() else self.denkt), LOKAL:
                     war_text = not BILD["an"]
@@ -9980,8 +9910,7 @@ class Momo:
                 print("  Raum ansehen:", repr(e)[:160]); time.sleep(120)
 
     def dinge_merken(self):
-        """Eigener Faden: jeden Gegenstand, den Momo zum ersten Mal sicher sieht, im Wiki ablegen (
-        „Gedächtnis ist leer, obwohl er Sachen findet“). Keine Personendaten; im Gäste-Modus wird nichts geschrieben."""
+        """Eigener Faden: jeden Gegenstand, den Momo zum ersten Mal sicher sieht, im Wiki ablegen. Keine Personendaten; im Gäste-Modus wird nichts geschrieben."""
         if self.gast: return
         w = self.mem.wiki
         if f"selbst {KOERPER_STAND}" not in w.themen():           # Wissen über den eigenen Körper, einmal je Stand
@@ -10030,6 +9959,7 @@ class Momo:
         with self.lernt:
             neu = [m for m in self.verlauf if id(m) not in self.gelernt]
             fertig = lambda: self.gelernt.__ior__({id(m) for m in neu}) and self.gelernt.intersection_update({id(m) for m in self.verlauf})
+            # Nur aus sicher Gehörtem lernen
             neu = [m for m in neu if id(m) not in self.unsicher]
             mit, self.mitgehoert = self.mitgehoert, []
             if mit and not person: person = mit[-1][1]
@@ -10058,13 +9988,15 @@ class Momo:
                 if not thema or len(satz) < 8 or re.match(r"(ich|momo)\b", satz, re.I): continue
                 if KOSENAME_TEXT.search(f"{thema} {satz}"):       # „Momo heißt jetzt Momi“: Kosename, kein neuer Name
                     print(f"  Nicht gelernt (Momi ist nur ein Kosename, Momos Name bleibt): {thema}: {satz}"); continue
-                # Namen und Identität bekannter Menschen stehen fest (Kennenlernen mit Einwilligung). Aus Gesprächen nie übernehmen:
-                # „Tom nennt seinen Namen Max“ – ein Besucher hatte Momo veralbert.
+                # Namen und Identität bekannter Menschen stehen fest (Kennenlernen mit Einwilligung).
                 if name_behauptung(thema, satz) and (ueber in bekannt or person in bekannt):
                     print(f"  Nicht gelernt (Name eines bekannten Menschen kommt nur aus dem Kennenlernen): {thema}: {satz}"); continue
                 # Nur Belegtes: mindestens ein Inhaltswort des Eintrags muss der Mensch wirklich gesagt haben
                 import wiki
                 if not any(wiki._kern(w)[:5] in gesagt for w in wiki._woerter(satz) if w.lower() != person.lower()): continue
+                # Feste Prüfung, weil das kleine Modell die Regeln nicht sicher hält:
+                # der Satz des Menschen, auf den sich der Eintrag stützt, muss ein richtiger Satz sein (≥ 4 Wörter); spricht
+                # er darin Momo an („du“, „dein“) und nicht von sich, wird er wörtlich als Aussage über Momo abgelegt.
                 kern_e = {wiki._kern(w)[:5] for w in wiki._woerter(satz) if w.lower() != person.lower()}
                 quelle = max((m["content"] for m in mensch), key=lambda t: len(kern_e & {wiki._kern(w)[:5] for w in wiki._woerter(t)}), default="")
                 if len(re.findall(r"\w+", quelle)) < 4 and len(kern_e & {wiki._kern(w)[:5] for w in wiki._woerter(quelle)}) < 2: continue
@@ -10077,9 +10009,6 @@ class Momo:
                     self.zuletzt_gelernt = (self.zuletzt_gelernt + [eid])[-5:] if n else [eid]
                     self.tat = (f"Du hast dir aus dem Gespräch mit {person} gemerkt: {satz}", time.time())
                     n += 1; print(f"  Gelernt: {thema}: {satz}" + (f"  (über {', '.join(wer)})" if wer else "")); E("merken", f"{thema}: {satz}")
-            # Worüber gesprochen wurde, auch ohne neue Einträge:
-            # Bisher entstand die Gesprächs-Zusammenfassung nur zusammen mit einem Eintrag; am 05.12. gab es keinen, also wusste er am
-            # nächsten Tag nichts vom Gespräch (Anknüpfen beim Begrüßen liest diese Zusammenfassung).
             zf_ = " ".join(str(r.get("zusammenfassung") or "").split())
             if gid is None and len(zf_) >= 15 and len(mensch) >= 2:
                 gid = self.mem.wiki.gespraech([person], zf_)
@@ -10245,8 +10174,6 @@ class Momo:
                         # Er hat etwas gefragt und seitdem hat niemand gesprochen. Hat jemand gesprochen und Momo hat es nur
                         # nicht verstanden, ist das kein Grund zu schmollen.
                         offen = getattr(self, "frage_zuletzt", False) and HOER["zuletzt"] < self.letzte
-                        # Tom hatte während Momos langer Antwort geantwortet (Dazwischenreden gemessen), Momo hörte es
-                        # nicht und schmollte „Hallo? Ich bin auch noch da.“. Hat jemand in seine Antwort hineingeredet, fragt er einmal nach.
                         dt_ = getattr(self, "dazw_t", -1e9)
                         hinein_ = offen and dt_ > self.letzte - 120 and dt_ > getattr(self, "dazw_gefragt_t", -1e9) \
                             and dt_ > HOER.get("sprache_t", -1e9) and jetzt - getattr(self, "dazw_gefragt_t", -1e9) > 60.0
@@ -10368,15 +10295,13 @@ class Momo:
         return n
 
     def fremd_wechsel_erlaubt(self):
-        """Darf Momo von selbst in eine fremde Sprache wechseln? Nur, wenn kein Bekannter spricht (Stimme erkannt) oder nah vor ihm steht.
-        („Sprich Englisch“); Gäste dürfen ihn weiter in ihrer Sprache ansprechen."""
+        """Darf Momo von selbst in eine fremde Sprache wechseln? Nur, wenn kein Bekannter spricht (Stimme erkannt) oder nah vor ihm steht."""
         if STIMMEN and time.time() - self.stimme_person[2] < 4 and self.stimme_person[0]: return False
         if SEHEN is not None and hasattr(SEHEN, "bekannt_nah") and SEHEN.bekannt_nah(30.0): return False
         return True
 
     def sprache_pause(self):
-        """Nach SPRACHE_FEST_DAUER ohne Gespräch redet und hört Momo wieder Deutsch. Das Gespräch ging 06:47 auf Englisch
-        noch zuerst Englisch. Unterricht und Dolmetschen behalten ihre Sprache."""
+        """Nach SPRACHE_FEST_DAUER ohne Gespräch redet und hört Momo wieder Deutsch."""
         if getattr(self, "lektion", None) or getattr(self, "dolmetsch", None): return
         if self.rede_sprache != "de" or getattr(hoer, "AKTIV", "de") != "de":
             print(f"  Sprache: {SPRACHE_FEST_DAUER // 60} min kein Gespräch, zurück zu Deutsch (war {self.rede_sprache})", flush=True)
@@ -10426,11 +10351,6 @@ class Momo:
                 continue
             # Nicht aufdrängen: erst nach
             # 90 s Stille, höchstens eine eigene Äußerung in EIGEN_PAUSE, und keine zweite, solange niemand geantwortet hat.
-            # „Welche Musik hörst du gern?“ mitten in Toms Arbeit (Gesicht 4–12 % breit, er sah nicht hin).
-            # Eigene Fragen nur, wenn die Person nah ist und Momo ansieht.
-            # „Welche Musik hörst du gern?“ an jemanden, der gerade erst ins Bild kam (Name eben zurückgenommen), 4 s
-            # später die Begrüßung. Eigene Fragen nur an einen erkannten Menschen, der bei diesem Auftauchen schon begrüßt ist (oder bis
-            # 10 min davor, dann begrüßt `begegnung` nicht neu); wer unbekannt ist, den fragt `begegnung` nach dem Namen.
             p_ = SEHEN.SICHT.get("person") if g else None
             gr_ = getattr(self, "gegruesst", {}).get(p_, 0) if p_ not in (None, "?") else 0
             begruesst_ = gr_ > 0 and gr_ >= SEHEN.SICHT.get("seit", 0) - 600
@@ -10527,15 +10447,13 @@ def main():
     try: signal.signal(signal.SIGTERM, _beenden)
     except ValueError: pass                           # nicht im Hauptfaden (Prüfungen)
     try:
-        # Reihenfolge: Qwen3 → Whisper → Stimme. Vor jedem großen Laden den Datei-Zwischenspeicher freigeben:
-        # cudaMalloc für Qwen3 (2,4 GB) schlug fehl, obwohl genug „available“ war – der Speicher steckte im
-        # Seiten-Cache der eben gelesenen Modelldateien, und NvMap bekommt ihn nicht schnell genug zurück.
+        # Reihenfolge: Qwen3 → Whisper → Stimme.
         koerper = Koerper()                           # Gesicht + Antennen zuerst (CPU), zeigen den Startfortschritt
         koerper.schritt("start", "Gehirn lädt")
         speicher = {"ram_gesamt": ram_gesamt()}
         print(f"Modul: {speicher['ram_gesamt']} MB Arbeitsspeicher → {'16-GB-Einstellungen (Rede-Modell bis 32k Kontext, Seh-Modell 8k)' if GROSS else 'Sparbetrieb für 8 GB'}")
         cache_frei(); speicher["vor_laden"] = frei(); print(f"Speicher frei vor dem Laden: {speicher['vor_laden']} MB")
-        # Stimme zuerst (wie am 10.11., als er sprach): PyTorch braucht beim Laden kurz viel zusammenhängenden Speicher.
+        # Stimme zuerst: PyTorch braucht beim Laden kurz viel zusammenhängenden Speicher.
         momo = Momo(a, koerper)
         wortliste_setzen()                               # gelernte Schreibweisen als Wortliste an Whisper
         global MOMO; MOMO = momo
@@ -10782,6 +10700,10 @@ def main():
         licht_aus(momo, koerper)
         for s in server + [GEHIRN["p"]]:
             if s and s.poll() is None: s.terminate()
+        # Nach dem Aufräumen sofort enden: Seit dem Aufräumen beim Stopp baute
+        # Python danach den Interpreter ab, während Fäden in nativen Bibliotheken (Kamera, ONNX, Ton) noch liefen. Python beendet solche
+        # Fäden mit pthread_exit, eine Bibliothek fängt das ab → „FATAL: exception not rethrown“ / „terminate called …“, abort mit
+        # Kern-Abzug (am Gerät 6-mal seit 10:07, vorher nie). Der Abzug eines Prozesses mit über 10 GB kann den Jetson lange blockieren.
         if beenden_["sigterm"]:
             try: sys.stdout.flush(); sys.stderr.flush()
             except Exception: pass
@@ -10789,8 +10711,7 @@ def main():
 
 
 def licht_aus(momo, koerper):
-    """Programm endet (Stopp, Neustart, Update, Fehler): Augen zu, Licht aus, Antennen unten, Kopf gerade (
-    „display muss ausgehen wenn er aus ist oder neustartet“). Display und Antennen haben eigenen Strom und bleiben sonst, wie sie waren."""
+    """Programm endet (Stopp, Neustart, Update, Fehler): Augen zu, Licht aus, Antennen unten, Kopf gerade. Display und Antennen haben eigenen Strom und bleiben sonst, wie sie waren."""
     if momo is not None:
         try: Momo.aus_haltung(momo); return
         except Exception as e: print("  Beenden: Ausschalt-Haltung:", repr(e)[:80], flush=True)
@@ -10803,6 +10724,7 @@ def licht_aus(momo, koerper):
 def ohren_laden(momo, a, gehirn_kleiner):
     """Whisper starten. Passt es nicht: (1) kleineres Gehirn, (2) Stimme entladen, Whisper laden, Stimme danach neu laden,
     (3) ohne Ohren weiterlaufen (Kamera, Konsole, Gesicht).
+    Nie mehr Absturzschleife.
     Gibt (Prozess oder None, ohne_ohren) zurück."""
     def versuch():
         cache_frei()
@@ -10898,10 +10820,6 @@ def lauschen(momo, karte, a):
                     # Musik kurz aus: jetzt hört er zu. Der Satz beginnt neu (davor lag nur Musik im Ton), und was in den
                     # nächsten 10 s kommt („stopp“, „mach leiser“), gilt als an ihn gerichtet – auch wenn Whisper den Namen
                     # nicht mehr im Text hat. Ohne das wäre „Momo, stopp“ bei laufender Musik ein langer Satz ohne Namen.
-                    # (erste Musik mit Ton am Gerät): die Namens-Erkennung schlug alle 15 s auf die eigene Musik
-                    # an (Wert 1,00), die Musik war jedes Mal 8 s weg, und Momo antwortete „Ja?“ ins Radio. Darum jetzt: nur
-                    # leiser werden und lauschen. Ob wirklich jemand ruft, entscheidet der Text von Whisper (siehe lauschen).
-                    # ein Viertel reichte nicht („stopp“ kam nicht durch). Jetzt fast aus, siehe musik_lausch.
                     jetzt_ = time.monotonic()
                     momo.musik_rufe = [t for t in getattr(momo, "musik_rufe", []) if jetzt_ - t < MUSIK_LAUSCH_FENSTER]
                     f_, s_ = musik_lausch(momo.musik_rufe, jetzt_); momo.musik_rufe.append(jetzt_)
@@ -10940,8 +10858,7 @@ def lauschen(momo, karte, a):
                 momo.g.zeige("neugierig", still=True); continue
             if art == "ruf":                               # nur sein Name, kürzer als ein Satz: im Ton erkannt (weckwort.py)
                 hoer.WECK["im_satz"] = False
-                # Gegenprobe: „Momo“ ist Sprache. Findet die Sprach-Erkennung in dem kurzen Abschnitt keine, war es ein Geräusch
-                # die Namens-Erkennung meldete Musik und Klopfen mit Wert 1,00).
+                # Gegenprobe: „Momo“ ist Sprache. Findet die Sprach-Erkennung in dem kurzen Abschnitt keine, war es ein Geräusch.
                 sp_r = VAD.sprache_s(pcm) if VAD and pcm else -1.0
                 if 0 <= sp_r < RUF_SPRACHE_S:
                     print(f"  (Name im Ton erkannt, kurz, Wert {hoer.WECK.get('p', 0):.2f}, aber keine Sprache im Abschnitt – {sp_r:.2f} s von {len(pcm) / 32000:.1f} s: Geräusch, zählt nicht)")
@@ -10970,6 +10887,7 @@ def lauschen(momo, karte, a):
             ton_ruf = bool(getattr(hoer, "WECK", {}).get("im_satz"))      # „Momo“ im Ton dieses Satzes erkannt
             if VAD:                                        # spricht da wirklich jemand? (Lüfter, Servos, Tippen → nein)
                 sp = VAD.sprache_s(pcm)
+                # Auch mit „Momo“ im Ton. Ohne Sprache ist es ein Geräusch, gleich was die Namens-Erkennung meldet.
                 if 0 <= sp < VAD.MIN_SPRACHE:
                     if ton_ruf:
                         hoer.WECK["im_satz"] = False
@@ -11070,8 +10988,6 @@ def lauschen(momo, karte, a):
                           + (f", danach {zw_[0]} ({zw_[1]:.2f})" if zw_ else "") + (f"; {sl2['sek']:.1f} s Sprache" if sl2.get("sek") else "")
                           + (f", Tonhöhe {sl2['f0']:.0f} Hz" if sl2.get("f0") else "") + (f"; wegen der Tonhöhe ausgeschlossen: {', '.join(sl2['veto'])}" if sl2.get("veto") else "")
                           + (f"; zählt nicht (Abdrücke passen nicht zueinander, neu einlernen): {', '.join(sl2['gesperrt'])}" if sl2.get("gesperrt") else ""))
-            # „Machen wir die Musik an.“ wurde als unsicher verworfen (logprob −0,83, Grenze −0,7). Ein klarer
-            # Befehl (Musik, still sein, schlafen, Mimik) gilt auch bei etwas unsichererem Hören, bis BEFEHL_LOGPROB.
             gerettet = False
             if not text and str(hoer.LETZTE.get("verworfen", "")).startswith("unsicher"):
                 roh_b, lp_b = hoer.RUF.sub("Momo", hoer.LETZTE.get("text") or ""), hoer.LETZTE.get("logprob")
@@ -11106,6 +11022,8 @@ def lauschen(momo, karte, a):
                     if dt_: pg_ += f"; Pegel-Streuung {dt_['streuung_db']:.1f} dB, stärkste Frequenz {dt_['hz']} Hz ({dt_['linie']:.2f}), Lüfter {luefter_stufe()}"
                     print(f"  (verworfen: „{hoer.LETZTE.get('text', text)[:80]}“ – {hoer.LETZTE.get('verworfen', 'Geräusch-Halluzination')}{pg_})")
                     E("verworfen", f"{hoer.LETZTE.get('text', text)} – {hoer.LETZTE.get('verworfen', 'Geräusch-Halluzination')}")
+                # Wer spricht da? Bekannte Stimme oder Blick = ein Mensch im Raum meint vielleicht ihn. Sonst ist es Kulisse:
+                # der Abschnitt zählt für „Fernseher läuft“, und Momo fragt dann nicht nach.
                 bek_ = bool(STIMMEN) and time.time() - momo.stimme_person[2] < 4 and bool(momo.stimme_person[0])
                 blick_ = SEHEN is not None and SEHEN.schaut_her(min_groesse=NAH_GENUG) and SEHEN.schaut_an(5.0)
                 if not bek_ and not blick_ and str(hoer.LETZTE.get("verworfen", "")).startswith(("unsicher", "Wiederholungs")) and not menschen_im_raum(momo):
@@ -11140,6 +11058,8 @@ def lauschen(momo, karte, a):
                         print("  Gerufen, aber undeutlich: Momo fragt nach")
                         momo.ruhe_bis = 0.0; momo.regt("ansprache")
                         nachfrage(momo, wahl(S_JA), "neugierig", roh); letzte = time.monotonic(); continue
+                    # Läuft gerade ein Gespräch (er hat eben gesprochen) und der Satz war nur undeutlich: sagen, dass er es
+                    # nicht verstanden hat, statt zu schweigen.
                     gr_ = time.monotonic() - getattr(momo, "an_mensch_t", -1e9) < FOLGE_FRAGE      # eben jemanden begrüßt: das ist ein Gespräch
                     if not kulisse_ and nachfrage_erlaubt(min(time.monotonic() - momo.letzte, time.monotonic() - getattr(momo, "an_mensch_t", -1e9)), lp_r, len(roh.split()),
                                          getattr(momo, "nachfrage_offen", False), abs(momo.letzte - momo.letzte_mensch) < 1.0 or gr_) \
@@ -11163,6 +11083,9 @@ def lauschen(momo, karte, a):
                         print("  Klang wie sein Name: Momo fragt, ob er gemeint ist")
                         nachfrage(momo, wahl(S_MEINST), "neugierig", roh); letzte = time.monotonic(); continue
                 momo.g.zeige("neugierig", still=True); continue
+            # Ohne „Momo“ nur, wenn jemand vor ihm ist UND gerade ein Gespräch läuft (er hat in den letzten 30 s gesprochen).
+            # Sonst lösten Tippen, Husten oder Fernseher Antworten aus.
+            # Ausnahme: ein richtiger Satz (≥ 3 Wörter) oder eine Vorstellung.
             woerter = len(re.findall(r"\w+", text))
             momo.sprache = hoer.LETZTE.get("sprache", "de") if hasattr(hoer, "LETZTE") else "de"
             vi = getattr(momo.stimme, "vi", None)
@@ -11176,14 +11099,12 @@ def lauschen(momo, karte, a):
             try: pegel = satz_pegel(pcm) if pcm else 0.0
             except Exception: pegel = 0.0
             da = SEHEN is not None and SEHEN.schaut_her(min_groesse=NAH_GENUG)
+            # Ohne „Momo“ antwortet er nur, wenn ihn die Person dabei ansieht (Gesicht von vorn).
             schaut = da and SEHEN.schaut_an(5.0)       # 5 s: das Hören selbst dauert 1,5–3 s
             sieht = schaut and (time.monotonic() - momo.letzte < IM_GESPRAECH_SIEHT or woerter >= 3 or bool(NAME_KLAR.search(text)))
+            # Ohne Gesicht im Bild: klar verstandene direkte Ansprache (Frage, „du“, Gruß, Vorstellung) oder ein Satz kurz nach
+            # Momos eigenem Satz zählt auch. Unsicher Verstandenes braucht weiter „Momo“ oder ein Gesicht.
             angesprochen = klar and not da and (time.monotonic() - momo.letzte < NACHLAUF_BLIND or bool(ANSPRACHE.search(text)))
-            # Momo unterhielt sich eine Stunde mit dem Fernseher (74 Antworten). Zwei Ursachen:
-            # (1) Die Namens-Erkennung im Ton schlug bei Fernsehsprache falsch an (43 von 44 „Momo gerufen“ kamen nur aus
-            #     dem Ton). Der Ton-Treffer zählt darum nur noch bei kurzen Sätzen, bei bekannter Stimme oder mit Blick.
-            # (2) Jede Antwort hielt das Gespräch 20 s offen, der Fernseher redete weiter. Ohne Beleg, dass ein Mensch ihn
-            #     meint („Momo“, bekannte Stimme, Blick), antwortet er im offenen Gespräch nur noch FOLGE_OHNE_BELEG-mal.
             bekannte_stimme = bool(STIMMEN) and time.time() - momo.stimme_person[2] < 4 and bool(momo.stimme_person[0])
             if (neu_ := aus_deuten(text)) != text:
                 print(f"  (als Befehl verstanden: „{text}“ → „{neu_}“)"); text = neu_; woerter = len(re.findall(r"\w+", text))
@@ -11223,6 +11144,7 @@ def lauschen(momo, karte, a):
             if erwaehnt_: print("  („Momo“ steht mitten im Satz, ohne Anrede und ohne Blick: über Momo gesprochen, nicht mit ihm)")
             ruf = (im_text and not erwaehnt_) or ton_ok or im_fenster(satz_beginn, getattr(momo, "musik_ruf_bis", 0.0), time.monotonic())   # Name als Anrede, (glaubhaft) im Ton, oder eben bei Musik / dazwischen gerufen (Satzbeginn zählt)
             if musik_laeuft and im_text and not erwaehnt_: momo.musik_ruf_bis = time.monotonic() + 12.0             # wirklich gerufen: was jetzt kommt („mach leiser“), gilt ihm
+            # Telefonat erkennen, bevor die Regeln ohne Namen greifen
             if not tel_ and time.monotonic() >= momo.ruhe_bis:
                 tz_ = telefon_zeichen(text, SEHEN is not None and hasattr(SEHEN, "handy_gesehen") and SEHEN.handy_gesehen(TELEFON_HANDY_S),
                                       ruf, schaut, woerter, klingel=time.monotonic() - getattr(momo, "klingel_t", -1e9) < KLINGEL_S,
@@ -11241,6 +11163,7 @@ def lauschen(momo, karte, a):
             v_satz = sl_.get("v") if sl_.get("t", 0) >= time.time() - (time.monotonic() - t) - 0.5 else None
             gleiche_stimme, st_wert = stimme_gleich(getattr(momo, "partner_stimme", []), v_satz, time.monotonic())
             beleg = beleg or gleiche_stimme
+            # Gespräch halten.
             partner_im_bild = gespraech_partner(SEHEN.SICHT.get("person") if SEHEN is not None else None, gesicht_im_bild(6.0), kul,
                                                 time.monotonic() - momo.letzte_mensch)
             beleg = beleg or partner_im_bild
@@ -11257,12 +11180,16 @@ def lauschen(momo, karte, a):
             if in_ruhe and ruf and not AUS.search(text):     # „Momo“ beendet „Sei still“ und schaltet ihn wieder an
                 if momo.ruhe_bis == float("inf"): print("  Wieder an (gerufen)"); E("zustand", "hört zu")
                 momo.ruhe_bis = 0.0
+            # „Magst du Vietnamesisch reden?“, „Speak English“: die Bitte um eine Sprache gilt als Ansprache
             if not wach and not in_ruhe and woerter <= 8 and sprach_bitte(text) and not momo.bockig_seit: wach = True
             if not wach and not in_ruhe and (woerter <= 10 or (momo.dialog or {}).get("art") == "stimme_lernen") and momo.dialog_offen(): wach = True; print("  (Antwort auf Momos Rückfrage: gilt als Ansprache)")      # beim Stimme-Lernen sind lange Sätze erwünscht
             if not wach and not in_ruhe and momo.dolmetsch and klar and not kul: wach = True
             if not wach and not in_ruhe and klar and woerter <= 14 and alltag is not None and alltag.befehl(text) and (da or bekannte_stimme): wach = True
             # Klare Befehle (still sein, schlafen, Mimik) gelten auch ohne „Momo“, damit er sie nicht stumm übergeht
             if not wach and not in_ruhe and klar and woerter <= 7 and (RUHE.search(text) or SCHLAF_BITTE.search(text) or mimik(text)): wach = True
+            # Direkt mit „du“ angesprochen von jemandem, den er kennt (Stimme eben erkannt oder bekanntes Gesicht vor ihm), klar
+            # verstanden: das gilt auch ohne „Momo“. Fernseher und Video haben keine bekannte Stimme; ein Telefonat
+            # des Bekannten mit „du“ kann ihn dabei auslösen, dann hilft „Momo, sei still“.
             if not wach and not in_ruhe and ANSPRACHE_MODUS == "name" and du_ansprache(
                     text, klar, woerter, False,
                     schaut or (bool(SEHEN) and SEHEN.schaut_her(min_groesse=VOR_IHM) and SEHEN.SICHT.get("person") not in (None, "?"))):
@@ -11273,6 +11200,8 @@ def lauschen(momo, karte, a):
             # Musik an/aus/lauter/leiser gilt wie die anderen klaren Befehle auch ohne „Momo“ (Tanzen nur, wenn er angesprochen ist)
             if not wach and not in_ruhe and klar and woerter <= 10 and musik is not None \
                     and musik.befehl(text, momo.musik_an()) in ("an", "aus", "lauter", "leiser", "weiter"): wach = True
+            # „Such im Internet nach …“, „Google mal …“ am Satzanfang ist ein Auftrag an ihn.
+            # Im Fernseh-Modus entscheidet weiter die Prüfung unten.
             if not wach and not in_ruhe and klar and woerter <= 12 and such_auftrag(text): wach = True; print("  (Such-Auftrag am Satzanfang: gilt als Ansprache)")
             # „Erzähl einen Witz“ ist ein Auftrag an ihn, auch ohne „Momo“; „Noch einen!“ kurz nach einem Witz ebenso (nicht, wenn ein Fernseher läuft)
             if not wach and not in_ruhe and woerter <= 10 and not kul and not momo.bockig_seit and (momo.sprache or "de") == "de" \
@@ -11284,6 +11213,7 @@ def lauschen(momo, karte, a):
             if not wach and not in_ruhe and klar and gruss(text) and not momo.bockig_seit and (da or schaut or ruf) and not tel_ \
                     and not gruss_an_andere(text, (SEHEN.namen() if SEHEN is not None and hasattr(SEHEN, "namen") else []) + ([BESITZER] if BESITZER else [])):
                 wach = True; print("  (Gruß oder Abschied: gilt als Ansprache)")
+            # Ein Unbekannter steht vor ihm, schaut ihn an und spricht ihn mit „du“ an: das gilt ihm. Nicht, wenn im Hintergrund ein Fernseher läuft.
             if not wach and not in_ruhe and ANSPRACHE_MODUS == "name" and klar and da and schaut and woerter >= 3 and DU.search(text) and not kul and not momo.bockig_seit:
                 wach = True; print("  (jemand steht vor Momo, schaut ihn an und spricht ihn mit „du“ an: gilt als Ansprache)")
             # Folgesatz nach dem Ruf: wer „Momo“ gesagt hat, wird weiter gehört, auch wenn die Kamera ihn nicht sieht
@@ -11295,6 +11225,8 @@ def lauschen(momo, karte, a):
             if not wach and not in_ruhe and not momo.bockig_seit and folge_nach_ruf(getattr(momo, "ruf_folge", 0), getattr(momo, "ruf_nur", False), time.monotonic() - momo.letzte, klar, text,
                                                                                            time.monotonic() - getattr(momo, "ruf_t", -1e9)):
                 wach = folge_ruf = True; print(f"  (Folgesatz nach „Momo“: gilt als Ansprache, noch {momo.ruf_folge - 1} weitere ohne Namen)")
+            # Jemand zeigt ihm etwas („Ich zeig dir deine Beine“, „Das sind deine Beine“): gilt als Ansprache, wenn eben ein Mensch nah vor
+            # ihm stand – das Gezeigte verdeckt oft das Gesicht
             zeigt_ = False
             if not in_ruhe and not momo.bockig_seit and (momo.sprache or "de") == "de" and SEHEN is not None and hasattr(SEHEN, "war_nah"):
                 zeigt_ = zeig_ansprache(text, klar, woerter, SEHEN.war_nah(ZEIG_MENSCH_S), medien_modus(momo.fremd_t, time.monotonic()) or time.monotonic() < momo.medien_bis
@@ -11337,6 +11269,8 @@ def lauschen(momo, karte, a):
                 if not medien_vor: print("  Fernseher/Video erkannt: Momo hört nur mit, bis es still ist oder er gerufen wird"); E("zustand", "hört mit (Fernseher oder Video läuft)")
             medien = jetzt_ < momo.medien_bis
             if medien and wach and not in_ruhe and not tel_:
+                # Steht ein Mensch vor ihm (Gesicht mindestens VOR_IHM breit) und sieht ihn an, gilt der klar verstandene Satz ihm, auch
+                # wenn ein Bildschirm läuft.
                 vor_ihm = SEHEN is not None and SEHEN.schaut_her(min_groesse=VOR_IHM) and SEHEN.schaut_an(5.0)
                 kurz_ = ruf_satz(text) if im_text else text      # der Satz mit seinem Namen, ohne die Fernseh-Sprache davor und dahinter
                 mensch_ = bekannte_stimme or schaut or bek_nah or gesicht_im_bild(120.0)      # ein Mensch im Raum, nicht nur der Bildschirm
@@ -11344,6 +11278,7 @@ def lauschen(momo, karte, a):
                     or (bekannte_stimme and schaut and klar) or (vor_ihm and klar) or bool(AUS.search(text) and ruf) \
                     or (schaut and (kennenlern_offen(momo) or (klar and bool(vorstellung(text))))) \
                     or folge_ruf or zeigt_                   # ein Mensch im Raum stellt sich vor, antwortet auf Momos Frage, redet nach dem Ruf weiter oder zeigt ihm etwas
+                # Gemeint: er antwortet auf diesen Satz, hört danach aber weiter nur mit. Der Modus endet von selbst, wenn es still ist.
                 if gemeint:
                     print("  Im Fernseh-Modus gerufen: Momo antwortet und hört danach weiter nur mit")
                     if kurz_ != text and name_am_rand(kurz_):
@@ -11432,8 +11367,7 @@ def lauschen(momo, karte, a):
                 # Zuhören und lernen: klar Verstandenes hebt er auf und wertet es in der nächsten Pause aus. Nur wenn ein
                 # Bekannter da ist (Einwilligung beim Kennenlernen) und nie im Gäste-Modus; bleibt auf dem Roboter.
                 # Wer spricht? Nur die erkannte Stimme eines Bekannten zählt (Stimmerkennung, gerade eben). Fernseher, Video und
-                # Telefon-Lautsprecher haben fremde Stimmen: daraus lernt er nichts (
-                # Zeit drüber nach, auch wenn er fernsehen schaut, statt sich auf das Wesentliche zu konzentrieren“).
+                # Telefon-Lautsprecher haben fremde Stimmen: daraus lernt er nichts.
                 wer = momo.stimme_person[0] if STIMMEN and time.time() - momo.stimme_person[2] < 4 else None
                 if not wer and not schaut and woerter >= 2 and not ruf and not menschen_im_raum(momo):   # fremde Stimme, nicht an ihn: zählt für „Fernseher läuft“
                     momo.fremd_t = (momo.fremd_t + [time.monotonic()])[-12:]             # (nicht, wenn Menschen im Raum sind, die miteinander reden)

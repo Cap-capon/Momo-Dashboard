@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 """gelenke_seite.py – Dashboard-Seite „Gelenke einrichten“: Momos Servos anlernen (Richtung, Nullstellung, Grenzen).
 
-Angelernt wird im Dashboard, das Studio zeigt mit .
-Ablauf und Sicherheit stehen in gelenke_werkstatt.py. Grundsätze der Seite: eine Frage auf einmal, große Knöpfe, Alltagsworte,
-nichts bewegt sich ohne Knopfdruck, und bewegt wird immer nur ein Gelenk, langsam und mit wenig Kraft. Grenzen misst der Mensch:
-Gelenk stromlos von Hand bis zum Anschlag, die Seite schreibt mit.
-
 Eingebunden in momo_blick.py: Seite /gelenke, Daten /gelenke.json, Aktionen POST /gelenke/<aktion> (JSON). Nur über Tailscale,
 nur nach Anmeldung (wie alle Seiten des Dashboards).
 """

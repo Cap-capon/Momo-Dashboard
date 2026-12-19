@@ -30,7 +30,7 @@ for std in (7, 11, 13, 20, 2):
     n = len(raum["S_WACH_ZEIT"][raum["tageszeit"](std)[0]])
     for _ in range(n): l.append(raum["wach_satz"](std, l))
     check(f"{std} Uhr: {n} verschiedene Sätze, bevor einer wiederkommt", len(set(l)) == n and n >= 5, l)
-a = raum["wach_aufgabe"](["Na endlich, Steffen! Wie war dein Tag?", "So, da bin ich wieder."], 14)
+a = raum["wach_aufgabe"](["Na endlich, Tom! Wie war dein Tag?", "So, da bin ich wieder."], 14)
 check("Aufgabe nennt letzte Grüße und ihre Anfänge", "„Na endlich“" in a and "„So da“" in a and "Nachmittag" in a, a)
 check("Ohne Vorgeschichte kein leerer Hinweis", "Deine letzten" not in raum["wach_aufgabe"]([], 14))
 raum["GRUSS_DATEI"] = os.path.join(tempfile.mkdtemp(), "g.json"); check("Merkzettel fehlt: leer", raum["gruesse_laden"]() == [])

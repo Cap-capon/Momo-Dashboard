@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """umgang.py – Momo merkt, in welchem Ton jemand mit ihm redet, und stellt sich darauf ein.
 
-„soziale Kompetenz weiter ausbauen. Prüfe das mit sarkastischen, freundlichen also extrem höflichen, oder
-autoritären Charakteren, so dass Momo später individueller reagiert.“
-
 Drei Töne werden erkannt, jeweils aus Wörtern und Satzbau des verstandenen Satzes (kein Sprachmodell, keine Tonhöhe):
   sarkastisch  ironisches Lob oder Spott („Na toll, das hast du ja super hingekriegt“, „Danke für nichts“, „Ja klar, und ich bin …“)
   hoeflich     sehr höflich („Würdest du bitte …“, „Entschuldige bitte die Störung“, „Vielen herzlichen Dank“, „Wenn es dir nichts ausmacht …“)

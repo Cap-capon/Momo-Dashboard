@@ -1,5 +1,4 @@
-"""Ist der „Bildschirm“ der Gegenstands-Suche wirklich einer? Die Suche (YOLOX) kennt keine Fenster und meldet sie als Bildschirm
-. Bewegt sich darin etwas, hält Momo das Gesicht davor
+"""Ist der „Bildschirm“ der Gegenstands-Suche wirklich einer? Die Suche (YOLOX) kennt keine Fenster und meldet sie als Bildschirm. Bewegt sich darin etwas, hält Momo das Gesicht davor
 für einen Film und hört nur noch mit. Darum sieht sich das Seh-Modell auf dem Jetson den Ausschnitt einmal an. Das Bild verlässt Momo nicht.
 Hier nur Merken und Entscheiden, ohne Kamera und Modell (tests/test_schirm.py)."""
 import threading, time

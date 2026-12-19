@@ -1,7 +1,4 @@
-"""selbstbild.py – Momo erkennt sich selbst auf einem Bildschirm, in einem Video, auf einem Foto oder im Spiegel (
-
-ihm Satz für Satz, sah nur „Ein Mensch hält einen Laptop“ und sagte auf „Hier, das bist du selber. Da, guck.“ „Ah, da bin ich also“,
-ohne hinzusehen. Der Fernseh-Modus sprang nicht an, weil er ein Menschengesicht auf dem Bildschirm verlangt.
+"""selbstbild.py – Momo erkennt sich selbst auf einem Bildschirm, in einem Video, auf einem Foto oder im Spiegel.
 
 Hier stehen nur Sätze, Fragen und Regeln, ohne Kamera prüfbar (tests/test_selbstbild.py). Das Seh-Modell vergleicht das Bild mit
 AUSSEHEN; was Momo gerade wirklich tut, kommt nie aus dem Bild, sondern aus seiner Lage."""

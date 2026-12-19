@@ -36,7 +36,7 @@ l = s.lage(st, 1010.0)
 check("Lage: Aufnahme, nicht jetzt, Stimme nicht an ihn", "Aufnahme" in l and "nicht jetzt" in l and "antwortest ihr nicht" in l and "Lage" in l, l)
 check("Lage leer, wenn nichts läuft", s.lage(None, 1.0) == "" and s.lage(st, 1e9) == "")
 check("Foto: keine Stimme erwähnt", "Stimme" not in s.lage(s.stand("foto", 0.0), 1.0))
-check("Aussehen ohne Menschendaten", not re.search(r"Steffen|Huntscha", s.AUSSEHEN + s.FRAGE + s.ZUSCHAU_ZUSATZ))
+check("Aussehen ohne Menschendaten", not re.search(r"Tom|Huntscha", s.AUSSEHEN + s.FRAGE + s.ZUSCHAU_ZUSATZ))
 check("Frage formatierbar", "„Das bist du“" in s.FRAGE.format(text="Das bist du"))
 
 q = open(os.path.join(O, "gespraech.py"), encoding="utf-8").read(); ast.parse(q)

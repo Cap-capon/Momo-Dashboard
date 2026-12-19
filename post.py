@@ -6,7 +6,7 @@ Dieses Modul meldet sich damit an und liest:
   - Mail (IMAP über TLS): Zahl der ungelesenen Mails im Posteingang und von den neuesten Absender und Betreff. Der Posteingang wird nur
     lesend geöffnet, die Mails bleiben ungelesen, der Text einer Mail wird nicht abgerufen.
   - Kalender (CalDAV über https): die Termine eines Tages (Uhrzeit und Titel).
-Wem gehört ein Konto? Dem Menschen, dessen Name am Anfang des Kurznamens steht („steffen“, „steffen_arbeit“). Nur ihm sagt Momo etwas
+Wem gehört ein Konto? Dem Menschen, dessen Name am Anfang des Kurznamens steht („tom“, „tom_arbeit“). Nur ihm sagt Momo etwas
 daraus. Nichts davon wird gespeichert; Passwörter erscheinen in keiner Meldung.
 """
 import base64

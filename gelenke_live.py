@@ -1,8 +1,5 @@
 """gelenke_live.py – wie Momos Gelenke gerade stehen, für die Seite „Körper“.
 
-„das muss auch Livedaten im Dashboard anzeigen, wie seine Arme, Beine oder Kopf gerade stehen … dann kann man
-immer nachvollziehen, wie sein Status ist“.
-
 Kopf und Arme: was hals.py und arme.py ohnehin jeden Takt lesen (kein zusätzlicher Buszugriff). Beine: Werkstatt-Befehl „lesen“ an
 das Rückenmark, höchstens einmal je LESEN_S und nie im Modus walk (dort zählt jede Millisekunde des 50-Hz-Takts).
 Winkel in Gelenkgrad wie auf der Seite „Gelenke“ (gelenk = richtung · servo − versatz).

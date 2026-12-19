@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """echo.py – Momos eigene Musik aus dem Mikrofon herausrechnen (Echo-Unterdrückung im Programm).
 
-Namens-Erkennung, Sprach-Erkennung höchstens 0,02 bis 0,49 bei −10 bis −16 dB am Mikrofon. Der Lautsprecher sitzt neben dem
-Name nicht mehr durchkommt. Die Echo-Unterdrückung des ReSpeaker Lite selbst wirkt hier nicht hörbar (im Forum des Herstellers
-melden mehrere dasselbe für die USB-Firmware 2.0.6/2.0.7).
-
 Weg: Momo weiß, was er spielt. musik.py gibt jeden Block, den es an den Lautsprecher schreibt, hierher (BEZUG.fuettern). Der
 Lese-Faden des Mikrofons (sprachbefehl_test.saetze) schickt jeden Block durch abziehen(). Dazwischen:
   1. Abtaster: 24 kHz → 16 kHz (Mehrphasen-Filter, ohne Sprünge an Blockgrenzen).

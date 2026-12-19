@@ -12,12 +12,6 @@ Stufen (jede einzeln prüfbar):
   python3 sprachbefehl_test.py --text "wackel mit den Antennen"  2) ganze Kette ohne Mikro
   python3 sprachbefehl_test.py                                   3) mit Mikro (Strg+C beendet)
   python3 sprachbefehl_test.py --pegel                           Pegel anzeigen (Schwelle einstellen)
-
-„* Musik *“ bei Stille, Gesicht schlief ein). Jetzt: whisper-server einmal starten, nur echte Sprache erkennen,
-Antwort ≈1 s nach Satzende; Stille geht gar nicht erst an Whisper.
-Sicherheit: Antennen nur ±10° um die Mitte 2048 (zulässig −15 … +130°, gesten.py), Drehmoment danach aus.
-Braucht: python3-serial, alsa-utils, gehirn_installieren.sh (whisper.cpp + Modell unter /opt/momo).
-Rechte: Gruppen dialout und audio.
 """
 import argparse, array, io, json, math, os, re, subprocess, sys, threading, time, unicodedata, urllib.request, uuid, wave
 
@@ -25,8 +19,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 
 W_SERVER = "/opt/momo/whisper.cpp/build/bin/whisper-server"
-# Whisper quantisiert (q5_0, ≈0,6 GB statt 1,6 GB), sonst reicht der Speicher nicht neben Qwen3 und der Stimme
-# NvMapMemHandleAlloc error 12). Fällt auf das volle Modell zurück, wenn q5_0 fehlt.
+# Whisper quantisiert (q5_0, ≈0,6 GB statt 1,6 GB), sonst reicht der Speicher nicht neben Qwen3 und der Stimme. Fällt auf das volle Modell zurück, wenn q5_0 fehlt.
 MODELL = next((m for m in ("/opt/momo/modelle/ggml-large-v3-turbo-q5_0.bin", "/opt/momo/modelle/ggml-large-v3-turbo.bin")
                if os.path.exists(m)), "/opt/momo/modelle/ggml-large-v3-turbo.bin")
 W_PORT = 8178
@@ -36,6 +29,7 @@ VID_GESICHT = (0x1A86, 0x7523)      # CH340 am Kopf-Hub → CrowPanel J12
 VID_ANTENNEN = (0x1A86, 0x55D3)     # CH343 im Bus-Adapter (A)
 RUECK_MAX = 20.0
 RATE, BLOCK = 16000, 512            # 32-ms-Blöcke (Fenstergröße von Silero VAD)
+# Sprache beginnt über VAD_AN und endet unter VAD_AUS (Hysterese).
 VAD_AN = float(os.environ.get("MOMO_VAD_AN", "0.3"))
 VAD_AUS = float(os.environ.get("MOMO_VAD_AUS", "0.18"))
 STILLE_ENDE = 0.6                   # s Stille = Satz zu Ende
@@ -208,6 +202,9 @@ VORHER_VI = False                  # war der letzte verstandene Satz Vietnamesis
 MEHRSPRACHIG = os.environ.get("MOMO_SPRACHEN", "de,vi") != "de"
 
 
+# Whisper schreibt „Momo“ oft anders. Diese Schreibweisen gelten als „Momo“.
+# „Momi“ ist ein Kosename für Momo. Im Text wird daraus „Momo“, damit Rufen, Ansprache und Gedächtnis gleich laufen;
+# LETZTE["kosename"] sagt dem Gespräch, dass er liebevoll so genannt wurde.
 KOSENAME = re.compile(r"\b(?:Momi|Mommi|Momie|Momii)\b", re.I)
 
 
@@ -231,8 +228,6 @@ RUF_LOGPROB = -1.5                 # ein Satz mit dem Rufnamen darf unsicherer s
 # RING hält die letzten Sekunden beider Kanäle für den Hörtest. Es wird nichts davon gespeichert.
 KANAELE = int(os.environ.get("MOMO_MIKRO_KANAELE", "2"))
 MIKRO = {"kanal": os.environ.get("MOMO_MIKRO_KANAL", "mittel"), "ring": None}
-# 12 → 40 s. Der Kanal-Vergleich (gespraech.stereo_zum_satz) sucht den Satz in diesem Speicher; bei 16–36 s Hör-Rückstand
-# (Protokolle 19.–21.11.) war er nie mehr drin, darum stand seit dem 14.11. keine einzige Zeile „Mikrofon-Kanäle“ im Protokoll. 40 s ≈ 2,6 MB.
 RING_S = 40.0
 
 
@@ -245,6 +240,9 @@ def ein_kanal(d, kanal=None):
 
 
 WECK = {"an": False, "im_satz": False, "t": -1e9, "p": 0.0, "cb": None, "t_roh": -1e9, "sprache_t": -1e9, "vad": False, "leer": 0}
+# Dazwischenreden: det wertet im Lese-Faden jeden Block, während Momo spricht; cb(grund) entscheidet
+# (gespraech.dazwischen_gehoert). Hat Momo aufgehört, um zuzuhören, gilt Ton bis offen_bis nicht mehr als „Momo spricht“, und die
+# letzten DAZW_VORLAUF Blöcke davor kommen noch einmal in die Warteschlange (der Anfang des Satzes, der ihn unterbrach).
 DAZW = {"det": None, "cb": None, "offen_bis": 0.0, "vorlauf_jetzt": False, "fehler": False}
 DAZW_VORLAUF = 25                        # Blöcke = 0,8 s vor der Auslösung (der Detektor braucht etwa so lange)
 
@@ -289,8 +287,6 @@ def fremd_verdacht(text):
     if len(w) >= 2 and len(VI_EIGEN.findall(t)) >= 2: return "vi"
     if len(w) < 3: return None
     n = sum(1 for x in w if x in DE_WOERTER)
-    # am Gerät: „Beide armen hin.“, „Komm nicht so.“ – kein Wort aus DE_WOERTER, also noch ein Whisper-Durchgang (≈ 1,1 s),
-    # der dann wieder „de“ ergab (4 von 12 Vergleichen). Sieht der Text deutsch aus und steht kein englisches Wort darin: kein Verdacht.
     if n == 0 and len(w) <= 6 and not englisch_belegt(t) and sum(1 for x in w if DE_FORM.search(x)) * 2 >= len(w): return None
     return "?" if n == 0 or (len(w) >= 8 and n / len(w) < 0.1) else None
 
@@ -298,11 +294,6 @@ def fremd_verdacht(text):
 DE_FORM = re.compile(r"[äöüß]|sch|ch|tz|pf|ei|ie|eu|au|(en|er|el|st|ung|ig|lich|heit|keit|chen)$")
 
 
-# („warum redet momo englisch“): Lief das Gespräch auf Englisch (AKTIV), hörte Whisper jeden Satz zuerst als Englisch.
-# Gibt man Whisper Englisch vor, übersetzt er einen deutschen Satz ins Englische, oft sicherer als der deutsche Durchgang (simuliert mit
-# turbo int8, siehe ). So blieb Momo auf Englisch, egal was man sagte. Der Deutsch-Durchgang verrät die Sprache: einen
-# englischen Satz schreibt er englisch hin (FLEURS 15.11.: kein deutsches Wort), einen deutschen deutsch. Stehen darin deutsche Wörter,
-# war der Satz deutsch. Wörter, die es auch englisch gibt („will“, „um“, „er“, „bin“), zählen nicht.
 AUCH_ENGLISCH = frozenset(("will", "um", "er", "bin"))
 
 
@@ -312,8 +303,7 @@ def deutsch_belegt(text):
     return n >= 2 or (n >= 1 and n / len(w) >= 0.2)
 
 
-# Umgekehrt: Einen englischen Satz schreibt der Deutsch-Durchgang englisch hin, fast genauso sicher wie der englische (simuliert 23.11.:
-# „Momo, what are you doing now?“ de −0,05 / en −0,03). Mit der Regel „Englisch nur mit 0,1 Vorsprung“ galt er dann als deutsch, und
+# Umgekehrt: Einen englischen Satz schreibt der Deutsch-Durchgang englisch hin, fast genauso sicher wie der englische. Mit der Regel „Englisch nur mit 0,1 Vorsprung“ galt er dann als deutsch, und
 # Momo schaltete mitten im englischen Gespräch zurück. Stehen darin englische Wörter, war er englisch. Auch für die Stimme (stimme.py).
 EN_WOERTER = frozenset(("the and is are you your i i'm it's it what how why who where when to of that this with for have has had not don't "
                         "do does did can can't my we they he she me our their be were just about there here would could should "
@@ -327,6 +317,7 @@ def englisch_belegt(text):
     return n >= 2 or (n >= 1 and n / len(w) >= 0.25)
 
 
+# Diagnose „er ghostet“.
 SCHWACH_HOEREN = int(os.environ.get("MOMO_SCHWACH_HOEREN", "0"))
 _sw = {"n": 0}
 
@@ -364,6 +355,7 @@ def entrauschen(pcm, immer=False):
     return pcm
 
 
+# Eigenlärm.
 GEFILTERT_ZUERST = os.environ.get("MOMO_GEFILTERT_ZUERST", "1") == "1"    # bei Eigenlärm gleich gefiltert hören
 EIGENLAERM = lambda: False          # gespraech.py setzt das: Servos unter Strom, Kopf bewegt, Momo steht/läuft, Lüfter hoch
 
@@ -372,14 +364,14 @@ def erkennen(pcm, sprache=None):
     """Satz verstehen. Zuerst immer als Deutsch. Nur wenn Deutsch nicht passt (verworfen) und MOMO_SPRACHEN es erlaubt, erkennt
     Whisper die Sprache selbst (Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Vietnamesisch);
     das gilt nur, wenn es klar passt (logprob ≥ −0,5, mindestens 3 Wörter). Läuft das Gespräch schon in einer anderen Sprache
-    (AKTIV), wird diese zuerst versucht und mit Deutsch verglichen.
-    LETZTE["sprache"] = Sprachkürzel."""
+    (AKTIV), wird diese zuerst versucht und mit Deutsch verglichen."""
     global VORHER_VI
     pcm = entrauschen(pcm)
     if sprache:
         text = _anfrage(pcm, sprache); LETZTE["sprache"] = sprache; return name_glatt(text)
     erkannt = "de"
     if MEHRSPRACHIG and AKTIV != "de" and AKTIV in SPRACHEN:
+        # Im Unterricht hört Whisper die Zielsprache mit dem Übungswort als Vorgabe.
         t_a = _anfrage(pcm, AKTIV, **({"prompt": ZIEL} if ZIEL else {})); a = dict(LETZTE)
         lp_a = a.get("logprob") if a.get("logprob") is not None else -9.0
         if ZIEL and t_a and lp_a >= ZIEL_SICHER and ziel_naehe(t_a, ZIEL) >= 0.9:      # klar nachgesprochen: der deutsche Durchgang (≈ 0,9 s) bringt nichts
@@ -403,9 +395,6 @@ def erkennen(pcm, sprache=None):
         except Exception: laerm_ = False
         gef0 = entrauschen(pcm, immer=True) if laerm_ else pcm
         if gef0 is not pcm:
-            # Bei Eigenlärm (Servos, Lüfter) war der gefilterte Durchgang in 32 von 46 Fällen sicherer; erst ungefiltert, dann
-            # gefiltert kostete bei jedem geretteten Satz einen ganzen Whisper-Durchgang (≈ 1–2 s). Jetzt gefiltert zuerst, ungefiltert nur
-            # als zweiter Versuch. Die Sicherheitsgrenze bleibt gleich.
             text = _anfrage(gef0, "de"); de = dict(LETZTE, gefiltert="Eigenlärm") if text else dict(LETZTE)
             if text: LETZTE.clear(); LETZTE.update(de)
             elif str(de.get("verworfen", "")).startswith("unsicher"):
@@ -433,8 +422,6 @@ def erkennen(pcm, sprache=None):
         # Eine andere Sprache nur versuchen, wenn Deutsch gar nicht ging (verworfen): der zweite Durchgang kostet ≈ 1,5 s.
         geraeusch_ = str(de.get("verworfen", "")).startswith(("Wiederholungs-Schleife", "keine Sprache"))
         if MEHRSPRACHIG and not text and geraeusch_:
-            # Auf Geräusch (Schleifen wie „Kết quả, kết quả …“) fand der Fremdsprachen-Durchgang nur Unsinn und kostete bis zu
-            # 11,8 s; die Sätze danach warteten so lange. Bei Schleife oder „keine Sprache“ jetzt kein zweiter Durchgang.
             pass
         elif MEHRSPRACHIG and not text:
             t2, code = _zweitsprache(pcm, lp_de); vergleich = LETZTE.get("vergleich")
@@ -463,6 +450,8 @@ def ziel_naehe(text, ziel):
     return difflib.SequenceMatcher(None, a, b).ratio() if a and b else 0.0
 
 
+# Hörfenster passend zur Satzlänge. Whisper rechnet sonst immer
+# 30 s (1500 Schritte), egal wie kurz der Satz ist: 1,3 s bei vollem GPU-Takt, 3,1 s im 25-W-Modus (408 MHz).
 HOER_FENSTER_AN = os.environ.get("MOMO_HOER_FENSTER", "1") == "1"
 HOER_FENSTER_MIN = 768
 
@@ -536,8 +525,6 @@ def pruefen_text(antwort):
 # (≈ 1 ms je 32 ms Ton); Blöcke, während Momo selbst spricht, zählen nicht. spricht_jemand() sagt Momo, ob er mit dem Reden warten soll.
 JETZT = {"t": -1e9, "vad": None}
 JETZT_VAD = 0.5                       # Wahrscheinlichkeit „Sprache“, ab der ein Block als „spricht gerade“ zählt (über der Satz-Grenze 0,3; MESSEN)
-# Momo wartete vor dem Antworten 1,5–2,0 s „bis Ruhe ist“, obwohl niemand sprach – einzelne 32-ms-Blöcke von Lüfter und Servos
-# lagen über 0,5. Jetzt zählt erst Sprache über JETZT_BLOECKE Blöcke am Stück (≈ 0,1 s); echte Sprache liegt viel länger darüber.
 JETZT_BLOECKE = 3
 
 
@@ -681,11 +668,7 @@ def weck_nachgezogen(max_s=0.5):
 
 
 def rueckstand_kuerzen(q, grenze_s=None):
-    """Kürzt den aufgestauten Ton im Lese-Puffer, nachdem Momo gedacht und gesprochen hat. → (Rückstand, weg_momo, weg_mensch) in Blöcken.
-    ohnehin übersprungen werden). Weg war damit oft gerade das, was jemand sagte, während Momo dachte (November: 81-mal, 591 s; Simulation
-    sim_rueck: der zweite Satz kam nie an). Jetzt: Läufe von Blöcken mit Momos Stimme schrumpfen auf einen (der eine trennt die Sätze davor
-    und danach, sonst klebten sie zusammen); vom Ton ohne Momo fällt der älteste erst weg, wenn er über RUECK_MAX s ausmacht (Protokolle:
-    bei 20 s fielen 123 s statt 591 s weg). Unter der Sperre der Warteschlange, damit der Lese-Faden nicht dazwischen schreibt."""
+    """Kürzt den aufgestauten Ton im Lese-Puffer, nachdem Momo gedacht und gesprochen hat. → (Rückstand, weg_momo, weg_mensch) in Blöcken."""
     grenze = int((RUECK_MAX if grenze_s is None else grenze_s) * RATE / BLOCK)
     with q.mutex:
         d_ = q.queue; vorher = len(d_)
@@ -730,6 +713,8 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
         while True:
             d = rec.stdout.read(BLOCK * 2 * KANAELE)
             if not d:
+                # Mikrofon belegt oder kurz weg: Bisher endete damit die
+                # Hörschleife und mit ihr Whisper und das Gehirn. Jetzt neu öffnen, erst nach MIKRO_VERSUCHE aufgeben.
                 rec.wait(); fehl += 1
                 if zu.is_set() or fehl > MIKRO_VERSUCHE: q.put(None); return
                 if fehl == 1: print("  Mikrofon: Aufnahme abgerissen oder belegt, öffne sie neu", flush=True)
@@ -768,6 +753,8 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
           "proben": [], "leer": 0, "dbmax": -120.0, "satz_p": 0.0, "satz_db": -120.0}
     import collections
     ring = collections.deque(maxlen=int(3.0 * RATE / BLOCK))   # die letzten 3 s Ton für die Gegenprobe des Wächters
+    # Satzgrenzen über Silero VAD statt über den Pegel: Die AGC des ReSpeaker Lite verstärkt Stille bis 1000-fach
+    # (XMOS-Profil „ASR“), jede feste Pegel-Schwelle löst dann bei Lüfter, Servos und Tippen aus. Ohne VAD-Modell bleibt die Pegel-Schwelle.
     netz = None
     try:
         import vad
@@ -790,6 +777,10 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
     weck_modus = os.environ.get("MOMO_WECK_BEIM_SPRECHEN", "0").strip().lower()
     weck_beim_sprechen = weck_modus in ("1", "messen", "an")
     WECK["beim_sprechen"] = "an" if weck_modus in ("1", "an") else "messen" if weck_modus == "messen" else "aus"
+    # Die Namens-Erkennung läuft in einem eigenen Faden mit eigener Warteschlange. Vorher rechnete sie
+    # in dieser Schleife mit; seit sie am Gerät läuft, kamen statt 40–60 nur noch 3–8 gehörte Sätze je 10 Minuten
+    # an. Verdacht: Die Schleife kam dem Ton nicht mehr hinterher, und der Rückstand wurde am Satzende verworfen. So kann
+    # die Namens-Erkennung das Hören nicht mehr bremsen; ist sie selbst zu langsam, lässt sie Ton aus und meldet es.
     weck_q = queue.Queue(maxsize=150) if weck else None           # 150 Blöcke ≈ 4,5 s
     weck_stand = {"aus": 0, "ms": 0.0, "n": 0}
 
@@ -837,6 +828,8 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
             if netz and len(b) != BLOCK * 2: continue          # unvollständiger Block am Ende
             if war_stumm:
                 if netz: netz.neu()
+                # Momo spricht: nichts sammeln. Sonst klebt seine eigene Stimme mit dem ersten Wort danach zusammen. Die letzten 300 ms bleiben als Vorlauf, damit ein Wort direkt nach
+                # seinem Satz vollständig ankommt.
                 if aktiv and len(satz) * BLOCK / RATE > 0.5:
                     aktiv, still, laut = False, 0, 0
                     yield ("satz", b"".join(satz))
@@ -855,6 +848,10 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
                 if GERAEUSCH is not None:                       # gleichmäßige Geräusche lernen und wiedererkennen (geraeusche.py)
                     try: GERAEUSCH.block(b, pv, db, boden)
                     except Exception: pass
+                # Wächter über die Satz-Erkennung.
+                # Je WAECHTER_S: Kam „Momo“ mindestens dreimal im Ton oder war es lange laut, aber kein Satz begann, steht das
+                # im Protokoll mit den Werten; die Sprach-Erkennung wird zurückgesetzt und beim zweiten Mal durch die
+                # Pegel-Schwelle ersetzt (dann prüft weiter vad.sprache_s in gespraech.py, ob es Sprache war).
                 if not aktiv and pv > wd["pmax"] and pv >= 0.12: wd["ton"], wd["nach"] = bytearray(b"".join(ring)), int(2.0 * RATE / BLOCK)
                 elif wd.get("nach", 0) > 0 and wd.get("ton") is not None: wd["ton"] += b; wd["nach"] -= 1
                 wd["pmax"] = max(wd["pmax"], pv); wd["laut"] += 1 if db > boden + 12 else 0
@@ -867,6 +864,11 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
                     if len(wd["proben"]) < 3: wd["proben"].append(b"".join(ring))      # der Ton, in dem „Momo“ gemeldet wurde
                 if _wz.monotonic() - wd["t"] > WAECHTER_S:
                     laut_s = wd["laut"] * BLOCK / RATE
+                    # Gegenprobe: Der Wächter hielt die Sprach-Erkennung für ausgefallen, weil die
+                    # Namens-Erkennung dreimal je Minute auf Musik im Raum anschlug, und schaltete auf die Pegel-Schwelle. Danach
+                    # ging jedes Geräusch an Whisper (235 Abschnitte in 30 min), und Momo fragte 30-mal „Ja? Ich hab dich nicht ganz
+                    # verstanden.“ Jetzt hört eine frische Sprach-Erkennung denselben Ton noch einmal: Findet auch sie keine Sprache,
+                    # war es ein Geräusch, und es bleibt alles, wie es ist.
                     verdacht = wd["starts"] == 0 and not aktiv and (wd["rufe"] >= 3 or laut_s > WAECHTER_S / 4 or wd["ungueltig"])
                     frisch = -1.0
                     if verdacht and not wd["ungueltig"]:
@@ -921,6 +923,11 @@ def saetze(karte, schwelle, nur_pegel=False, stumm=None):
                     aktiv, laut = False, 0
                     if netz and not nur_pegel and 0 < wd["satz_p"] < 0.6:      # knapp über der Grenze: Werte fürs Einstellen
                         print(f"  (Satz knapp erkannt: Sprach-Erkennung höchstens {wd['satz_p']:.2f}, Grenze {VAD_AN}; lautester Ton {wd['satz_db']:.0f} dB, Rauschen {boden:.0f} dB)", flush=True)
+                    # Zu kurz für einen Satz, aber sein Name war dabei: als Ruf melden („Momo!“ dauert oft unter 0,5 s)
+                    # Läuft Musik (WECK["nur_ruf"]), hört das Mikrofon sie mit: dann geht nur ein Satz mit „Momo“ an Whisper,
+                    # sonst würde er pausenlos Liedtexte verstehen wollen.
+                    # WECK["ruf_bis"]: eben kam „Momo“ in die laufende Musik, sie ist kurz fast aus; was jetzt kommt („stopp“), geht an Whisper,
+                    # auch wenn der Name nicht noch einmal fällt.
                     if WECK.get("nur_ruf") and not WECK["im_satz"] and time.monotonic() >= WECK.get("ruf_bis", -1e9): yield ("kurz", None)
                     else: yield ("satz", b"".join(satz)) if len(satz) * BLOCK / RATE > 0.5 else ("ruf", b"".join(satz)) if WECK["im_satz"] else ("kurz", None)
                     DAZW["offen_bis"] = 0.0                      # der unterbrechende Satz ist zu Ende: Momos Stimme gilt wieder als seine

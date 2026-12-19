@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Leitung vom Jetson zum Rückenmark (Raspberry Pi) über UART D6 (/dev/ttyTHS1 ↔ /dev/serial0, 115200 Bd, JSON-Zeilen).
 
-seinen Zustand ({"t":"state", "bat":{"v","a"}, "akku_pct", "mode", "fall", "stop", …}); bisher las niemand mit. Strom und Spannung kommen
-vom INA226 am Akku: Strom positiv = Verbrauch, negativ = der Akku wird geladen (ina226_test.py, Vorzeichen in rueckenmark.json).
-
 Von sich aus schickt die Leitung nichts. Was über senden() geht, bekommt beim Vorwärtslaufen den Lenk-Ausgleich
 (lenk_trimm.py); sonst geht alles unverändert durch. Laufen und Reflexe hängen nie am Jetson (das Rückenmark läuft ohne Jetson weiter).
 Die Seite „Gelenke einrichten“ (gelenke_werkstatt.py, Momo - Tools) teilt sich die Leitung über abo(): zwei Leser am selben Port würden

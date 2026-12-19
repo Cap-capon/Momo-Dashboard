@@ -4,13 +4,6 @@
 Alles Grundlegende (hören, denken, sprechen, sehen, Menschen erkennen) läuft lokal und hängt nie hieran
 (Briefing M7). Hinaus geht immer nur die Sachfrage bzw. der Suchbegriff: bekannte Namen werden vorher ersetzt,
 kein Gedächtnis, kein Gesprächsverlauf, keine Bilder, keine Stimme.
-
-Einrichten im Dashboard (Einstellungen, Großes Gehirn) oder mit grosshirn_einrichten.sh (Token unsichtbar, Dateien nur für momo lesbar):
-  /opt/momo/wissen/llm_<name>.env   NAME, TYP=openai|anthropic, URL, MODELL, TOKEN, PRIO (kleiner = zuerst), TIMEOUT
-     openai    = alles OpenAI-kompatible: vLLM/Ollama auf der Workstation, OpenAI, Mistral, OpenRouter, Groq …
-     anthropic = Claude über api.anthropic.com
-  /opt/momo/wissen/suche.env        TYP=searxng (URL, ohne Konto, z. B. auf der Workstation) | brave (TOKEN)
-  /opt/momo/grosshirn.env           ältere Form (eine Workstation), wird weiter gelesen
 """
 import glob, html, json, os, re, time, urllib.error, urllib.parse, urllib.request
 
@@ -51,8 +44,7 @@ def eigenes():
 
 
 def eigene():
-    """Alle Sprachmodelle auf eigenem Server in der Reihenfolge PRIO: mehrere Wege zum selben Rechner (zuerst die Adresse im
-    Tailscale-Tunnel, dann die öffentliche). Der erste, der antwortet, gilt."""
+    """Alle Sprachmodelle auf eigenem Server in der Reihenfolge PRIO: mehrere Wege zum selben Rechner. Der erste, der antwortet, gilt."""
     return [q for q in LLMS if q.get("EIGEN") == "1" and q.get("TYP", "openai") == "openai"]
 
 
@@ -178,6 +170,8 @@ def fragen(frage, namen=(), system=SYSTEM_FRAGE):
     return "Dazu gibt es gerade keine Auskunft. Sag ehrlich, dass du es nicht genau weißt, ohne zu erklären, warum.", None
 
 
+# ------------------------------------------------------------------ Internetsuche
+# Momo steht im Wohnzimmer und auf Vorführungen: Treffer für Erwachsene kommen nicht durch.
 NICHT_JUGENDFREI = re.compile(r"\b(porn\w*|sex(?!ual|t[ae]\w*\b)\w*|nudes?|naked|nackt\w*|xxx|erotik\w*|erotic\w*|hentai|escort\w*|fick\w*|milf\w*|camgirl\w*|onlyfans|"
                               r"hardcore|bdsm|fetisch\w*|fetish\w*|pussy|titten\w*|blowjob\w*|swinger\w*|bordell\w*|hure\w*)\b", re.I)
 

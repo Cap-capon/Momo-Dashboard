@@ -1,4 +1,16 @@
 #!/bin/sh
+# momo-firewall – Eingangsfilter für den Jetson.
+# Installiert von dienst_einrichten.sh nach /usr/local/bin/momo-firewall. Eigene nftables-Tabelle, die Regeln von Tailscale und
+# Docker bleiben unberührt. Nur der Eingang wird gefiltert; was Momo selbst aufbaut (Antworten eingeschlossen), geht durch.
+#
+#   momo-firewall an           Regeln laden und nach RUECKWEG_S Sekunden von selbst wieder entfernen, falls niemand bestätigt
+#   momo-firewall bestaetigen  Rückweg abbrechen, Regeln bei jedem Start laden (momo_update.sh ruft das über eine neue SSH-Verbindung)
+#   momo-firewall laden        nur laden (beim Hochfahren, momo-firewall.service)
+#   momo-firewall aus          alles entfernen und beim Start nicht mehr laden (der Rückweg von Hand)
+#   momo-firewall stand        zeigen, was gilt
+#
+# Offen bleiben: alles über Tailscale, SSH (22), Dashboard (8080, im WLAN nur Umleitung) und HTTPS (8443), mDNS für momo.local,
+# DHCP, Tailscale direkt (UDP 41641), Ping, Docker-Netze. Verworfenes steht (gedrosselt) im Kernel-Protokoll: journalctl -k | grep momo-schutz
 set -eu
 NFT=/usr/sbin/nft
 TABELLE="inet momo_schutz"

@@ -24,13 +24,13 @@ import mein_momo
 seele = open(os.path.join(os.path.dirname(g.__file__), "momo_seele.md"), encoding="utf-8").read()
 check("Ausgelieferte Seele: Kosename erlaubt, Name bleibt Momo, kein „Momi“", "Kosenamen" in seele and "dein Name bleibt Momo" in seele and "Momi" not in seele)
 privat = os.path.join(mein_momo.ORDNER, "mein_momo.json")
-if os.path.isfile(privat) and mein_momo.wert("besitzer") == "Steffen":
+if os.path.isfile(privat) and mein_momo.wert("besitzer") == "Tom":
     st = g.seele_laden()[0]
     eigen, rest = [], seele
     for a_, e in mein_momo.DATEN.get("seele_ersatz", []):
         if a_ in rest:
             rest = rest.replace(a_, e); eigen += [z.strip() for z in e.splitlines() if z.strip()]
-    check("Steffens Momo: Seele kennt den Kosenamen wörtlich wie vorher",
+    check("Toms Momo: Seele kennt den Kosenamen wörtlich wie vorher",
           "Momi ist nie dein neuer Name." in st and eigen and all(e in st for e in eigen))
     fehlt = [a_[:50] for a_, _ in mein_momo.DATEN.get("seele_ersatz", []) if a_ not in seele and a_ not in g.SEELE_FEST]
     check("Jede eigene Zeile findet ihre Stelle in der Seele (sonst nach einer Änderung an momo_seele.md „seele_ersatz“ in privat/ nachziehen)", not fehlt, str(fehlt))

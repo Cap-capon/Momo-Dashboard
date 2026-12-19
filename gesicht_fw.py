@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """gesicht_fw.py – Firmware des Gesichts (CrowPanel) beim Start von Momo aufspielen, wenn im Programmordner eine neuere liegt.
 
-Firmware 3.5.0, 06_dev_handoff/05_Schnittstellen_Protokoll.md Abschnitt 2) braucht den Port, den sonst Momo belegt. Darum läuft
-das Update hier, beim Start des Programms, bevor Momo den Port öffnet: `./momo_update.sh` bringt die Datei mit, kein Passwort,
-kein Kopf öffnen.
-
 Ablauf: Liegt in gesicht_firmware/ eine Datei momo_gesicht_<Version>_app.bin und meldet das Display eine ältere Version (oder
 keine: vor 3.6.0 nennt pong keine Version), wird sie aufgespielt. Das Display startet neu; läuft die neue Firmware 15 s sauber,
 gilt sie, sonst startet der Bootloader wieder die alte (Rücksprung-Schutz in gesicht.h). Je Version höchstens VERSUCHE_MAX

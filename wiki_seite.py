@@ -3,15 +3,12 @@
 und als Liste, mit Suche und Löschen einzelner Einträge. Daten: GET /wiki.json (wiki.Wiki.graph + alle), Löschen:
 POST /wiki/loeschen {"id": n}. Eingebunden in momo_blick.py, also nur über Tailscale und nach Anmeldung.
 Kein Fremdcode, keine Schrift oder Bibliothek von außen: Zeichnung und Kräfte-Anordnung stehen hier.
-
 - Die Zeichenfläche wurde einmal beim Laden vermessen, bevor momo.js die Leiste einfügt. Danach war sie schmaler als ihr
   Bild: alles gestaucht, rechts blieb ein Streifen stehen, der nie gelöscht wurde. Jetzt misst ein ResizeObserver mit.
 - Namen überdeckten sich. Jetzt wird ein Name nur geschrieben, wenn sein Platz frei ist (Momo und Menschen zuerst, dann
   Themen nach Zahl ihrer Einträge); beim Vergrößern kommen die übrigen dazu.
 - Am Handy: zwei Finger vergrößern, Knöpfe + / − / „alles zeigen“, Fläche nur so hoch, dass man an ihr vorbeiscrollen kann.
-- Klick auf ein Thema oder einen Menschen zeigt rechts nur dessen Einträge.
-  Linien und Momos Pulsieren sind wieder da; die Ringe und das stehende Bild der Zwischenfassung entfallen.
-  unübersichtlich“), sondern als Aufklapper am Netz beim Klick auf Momo, einen Menschen oder ein Tier."""
+- Klick auf ein Thema oder einen Menschen zeigt rechts nur dessen Einträge."""
 
 SEITE = r"""<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Momo – Gedächtnis</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -182,7 +179,7 @@ function schritt(){
     a.vx=(a.vx+a.fx)*0.82;a.vy=(a.vy+a.fy)*0.82;a.x+=a.vx*warm;a.y+=a.vy*warm;}
   warm*=0.99;return true;}
 
-/* Zeichnen wie in der ersten Fassung, die Steffen besser gefiel (14.11.2026 10:59: „sah vorher besser aus, mit Animationen“):
+/* Zeichnen wie in der ersten Fassung:
    gefüllte Punkte mit Lichthof, Momo pulsiert, auf den Linien laufen kleine Punkte. Neu bleibt, was die Fehler behoben hat:
    Fläche misst mit, Namen nur wo Platz ist, Zoom per Knopf und zwei Fingern. Mit „weniger Bewegung“ steht das Bild still. */
 function malen(){

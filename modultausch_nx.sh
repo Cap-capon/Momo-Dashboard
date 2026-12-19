@@ -1,4 +1,20 @@
 #!/usr/bin/env bash
+# modultausch_nx.sh – Wechsel Orin Nano 8 GB → Orin NX 16 GB (Plan A: nur Boot-Firmware im QSPI flashen, NVMe bleiben unverändert).
+#
+# Schritte und Aufrufe:
+#   1. am MAC:                bash modultausch_nx.sh sichern   Gedächtnis + Systemteile nach 10_backups, Bootloader-Updates sperren, Jetson aus
+#   1b. am MAC, Stick dran:   bash modultausch_nx.sh stick     Skript + Jetson Linux R39.2.1 (BSP, Rootfs, ~2 GB) auf den USB-Stick
+#   2. am x86-Laptop, Ubuntu 22.04 als Live-System vom zweiten Stick („Ubuntu ausprobieren“, nichts installiert, ≥ 16 GB RAM):
+#                             bash /media/$USER/<STICK>/modultausch_nx.sh flashen
+#                             alles vom Stick;
+#                             NX im Recovery-Modus prüfen, NUR QSPI flashen, Ergebnis-Dateien zurück auf den Stick (momo_nx/)
+#   3. am MAC, Stick dran:    bash modultausch_nx.sh nachher   Dateien vom Stick auf den Jetson, Sperre lösen, momo_update.sh --voll
+# Zwischen 1 und 2: Strom trennen, BEIDE NVMe ausbauen, Modul tauschen (Kühler umsetzen, neue Wärmeleitpaste).
+# Zwischen 2 und 3: Recovery-Brücke ab, Strom aus, erster Start nur mit WD (System), NX prüfen, aus, Samsung (/opt/momo) dazu, starten.
+#
+# Warum NVMe raus: Ohne Platte im Gerät kann kein Flash-Befehl Momos System oder Gedächtnis treffen; das QSPI-Flashen braucht sie nicht.
+# Version: Der Jetson läuft mit L4T R39.2.1. Die Boot-Firmware muss dazu passen, also nicht 39.2.2.
+# Rückweg: Nano-Modul samt Kühler wieder einsetzen – dessen Firmware bleibt unberührt, Momo läuft wie vorher.
 set -u
 L4T=39.2.1
 URL_BSP="https://developer.nvidia.com/downloads/embedded/L4T/r39_Release_v2.1/release/Jetson_Linux_R${L4T}_aarch64.tbz2"
@@ -79,6 +95,7 @@ stick() {
     [ -e "$S/$f.fertig" ] && { ok "$f schon auf dem Stick"; continue; }
     [ "$frei" -ge 3 ] || halt "Zu wenig Platz auf dem Stick ($frei GB)."
     echo "  lade $f …"
+    # Abbrüche setzt curl mit -C - an der abgebrochenen Stelle fort, bis zu 8 Versuche
     n=0; until curl -fL -C - --progress-bar -o "$S/$f" "$u"; do
       n=$((n+1)); [ "$n" -ge 8 ] && halt "Download $f nach 8 Versuchen abgebrochen. Nochmal starten setzt fort: bash modultausch_nx.sh stick"
       echo "  Verbindung abgebrochen, setze fort (Versuch $((n+1))/8) …"; sleep 3
@@ -168,6 +185,7 @@ flashen() {
   QSPI_XML=bootloader/generic/cfg/flash_t234_qspi.xml
   [ -f "$QSPI_XML" ] || QSPI_XML=bootloader/t186ref/cfg/flash_t234_qspi.xml
   [ -f "$QSPI_XML" ] || halt "flash_t234_qspi.xml nicht im BSP gefunden."
+  # Im BSP heißt die Datei ohne „kernel_“ (tegra234-…dtb); den Präfix setzt erst flash.sh
   dtb=$(find kernel/dtb rootfs/boot -name "*p3768-0000+p3767-0000-nv-super.dtb" 2>/dev/null | head -1)
   [ -n "$dtb" ] || dtb=$(find kernel/dtb rootfs/boot -name "*p3768-0000+p3767-0000*.dtb" 2>/dev/null | head -1)
   [ -n "$dtb" ] || halt "$DTB nicht im BSP gefunden."
@@ -193,6 +211,7 @@ TXT
 
   echo "== 5/5 NUR die Boot-Firmware (QSPI) flashen – einige Minuten, nicht abziehen"
   LOG="$ARBEIT/flash_$(date +%F_%H%M).log"
+  # Gelingt der Bau, nur übertragen: bootloader/flashcmd.txt
   echo -1 | sudo tee /sys/module/usbcore/parameters/autosuspend >/dev/null 2>&1 || true
   sudo rm -f bootloader/system.img*
   sudo ./flash.sh --no-systemimg -c "$QSPI_XML" "$BOARD" internal 2>&1 | tee "$LOG"

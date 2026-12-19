@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """selbstpruefung.py – Momo merkt selbst, wenn seine Antwort danebenlag, und entscheidet selbst, was er dann tut.
 
-Auftrag (LinkedIn-Frage „Merkt Momo selbst, wenn eine schnelle Antwort danebengeht?“, Karte „Merken und
-selbst entscheiden“). Plan:
-
 Zwei Wege, beide ohne Wartezeit vor der Antwort:
 1. Reaktion des Menschen: Im nächsten Satz widerspricht er („nein, das meinte ich nicht“), stutzt („hä?“) oder stellt dieselbe
    Frage noch einmal. Dann entscheidet `entscheiden`, ob Momo sich mit dem großen Gehirn korrigiert, nachfragt oder zugibt,

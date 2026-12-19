@@ -71,8 +71,7 @@ class JetsonGelenke:
         return t if temp else None
 
     def _kraft_weg(self, sid):
-        """Drehmoment aus und nach KRAFT_WARTE_S zurücklesen. → True, wenn der Servo dann 0 meldet. Gemessen Antenne rechts
-        hatte das Abschalten bestätigt und stand danach trotzdem wieder auf 1."""
+        """Drehmoment aus und nach KRAFT_WARTE_S zurücklesen. → True, wenn der Servo dann 0 meldet."""
         for _ in range(5):
             try:
                 with self.g.bl: self.g.bus.schreiben(sid, R_DREHMOMENT, [0])

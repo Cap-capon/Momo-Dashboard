@@ -2,8 +2,6 @@
 """alltag.py – Momo als Hilfe im Alltag: Timer, Wecker, Erinnerungen (auch für andere), Nachrichten zwischen Menschen,
 Einkaufs- und Aufgabenliste, Tagesüberblick.
 
-(Soll S-A1 bis S-A6, S-X3 in ).
-
 Zwei Teile:
   befehl(text)   feste Satzmuster → was der Mensch will (läuft auch ohne großes Gehirn und ohne Netz)
   Alltag         der Merkzettel: Termine, Nachrichten, Listen; eine JSON-Datei auf dem Roboter
@@ -64,6 +62,7 @@ _TAGESZEIT = re.compile(r"\b(früh|morgens|vormittags?|mittags?|nachmittags?|abe
 
 def uhrzeit(text, jetzt=None, frueh=False):
     """„um 7“, „um sieben Uhr dreißig“, „um halb acht“, „morgen um 15 Uhr“, „um drei“ → (Zeitpunkt, Fundstelle) oder None.
+    Ohne „morgens/abends“ gilt bei 1 bis 12 Uhr der nächste Zeitpunkt, der noch kommt.
     frueh=True (Wecker): die Stunde gilt wie gesagt, nie plus zwölf."""
     jetzt = time.time() if jetzt is None else jetzt
     t = (text or "").lower()
@@ -126,6 +125,7 @@ _NAME = r"[A-ZÄÖÜ][\wäöüß-]+"
 _LISTE = r"(einkaufs?\s?(?:liste|zettel)|einkäufe|aufgaben\s?(?:liste|zettel)?|to-?do[- ]?(?:liste)?|todo\s?liste|merkzettel)"
 TIMER = re.compile(r"\b(timer|stoppuhr|eieruhr|kurzzeitwecker|countdown)\b", re.I)
 WECKEN = re.compile(r"\bweck\w*\s+(mich|uns)\b|\b(stell\w*|mach\w*|setz\w*)\b.{0,25}\bwecker\b|\bwecker\b.{0,12}\b(auf|für|um)\b", re.I)
+# Nur der Auftrag, nicht „Ich erinnere mich“ oder „Erinnerst du dich?“
 ERINNERN = re.compile(rf"(?<![Ii]ch )(?<![Ee]r )(?<![Ss]ie )(?<![Ww]ir )(?<![Mm]an )\b[Ee]rinnere?\s+(?:(mich|uns)|({_NAME}))\b"
                       rf"|\b(?:[Kk]annst|[Kk]önntest|[Ww]ürdest|[Mm]agst|[Ss]ollst)\s+du\s+(?:(mich|uns)|({_NAME}))\b.{{0,90}}\berinnern\b")
 BESCHEID_IN = re.compile(r"\b(sag\w*|gib\w*|meld\w*)\b.{0,30}\bbescheid\b|\bmeld\w* dich\b", re.I)
@@ -333,8 +333,7 @@ class Alltag:
         with self.sperre:
             return [e["text"] for e in self.d["listen"][liste] if not e["erledigt"]]
 
-    # Musikgeschmack je Mensch (
-    # zuordnen; wenn die dann fragen, weiß er schon, was wir hören wollen“). Nur für Menschen, die Momo kennt; nie im Gäste-Modus.
+    # Musikgeschmack je Mensch. Nur für Menschen, die Momo kennt; nie im Gäste-Modus.
     def musik_merken(self, person, art, name, dienst="", adresse="", gut=0):
         """Ein Wunsch (zählt) oder ein Urteil (gut = +1 gefällt, −1 gefällt nicht) zu einer Richtung, einem Titel, einer
         Playlist oder einem Sender. art: richtung | titel | liste | radio."""

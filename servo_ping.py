@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Prüft:      Welche Servos hängen am Bus, mit welcher ID, Spannung, Temperatur, Position.
-             Arme 50–64, Antennen 40/41, je ein eigener Adapter. Jumper H4 auf B.
-Erwartet:    Jede ID genau einmal. Spannung je Modell: STS3215 9,0–12,8 V (Akku 3S, voll 12,6 V, leer 9,0 V),
-             STS3032 4,6–6,0 V (Mini560 5 V). Auf einem Bus dürfen beide Modelle hängen (Arme), jedes mit eigener
-             Versorgung. Temperatur < 50 °C.
+Verkabelung: Bus-Adapter per USB am Rechner.
 
 Aufruf:
   python3 servo_ping.py /dev/ttyACM0                 alle IDs 1–253 suchen

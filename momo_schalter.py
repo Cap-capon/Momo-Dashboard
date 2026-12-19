@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 """momo_schalter.py – Einschalt-Dienst: läuft immer mit, auch wenn Momo aus ist.
 
-„also richtiges Shutdown. Netzwerk muss aktiv bleiben, sonst kann ich den Bot nicht mehr anmachen. Also über
-sein Dashboard muss er eingeschaltet werden können.“ Nach „Momo, schalt dich aus“ und Ja beendet Momo sein Programm
-(gespraech.programm_beenden → systemctl stop momo). Das Dashboard lief in diesem Programm und ist dann weg. Dieser kleine Dienst belegt
-dann den Port des Dashboards (8080, auch über Tailscale Serve) und zeigt nach der gewohnten Anmeldung nur „Momo ist aus – Einschalten“.
-Der Knopf gibt den Port frei und startet Momo (sudo systemctl start momo, Regel aus dienst_einrichten.sh).
-
 Den Port belegt er nur, wenn Momo seit WARTE_S aus ist (inactive/failed). Startet Momo – beim Hochfahren, nach einem Absturz
 (Restart=always zeigt dann „activating“), über momo_update.sh oder den Knopf –, gibt er ihn sofort frei. Nur Standardbibliothek und
 anmeldung.py (gleiche Sitzungen wie das Dashboard, gleiche Datei). Gesagtes, Gedächtnis oder Bilder liest er nicht.

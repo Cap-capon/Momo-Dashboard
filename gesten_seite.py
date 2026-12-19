@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """gesten_seite.py – Dashboard-Seite „Gesten“: Momo per Knopf nicken, winken, Hallo sagen oder die Hand geben lassen.
 
-nichts selbst: jeder Knopf geht an gesten_dirigent.Dirigent.befehl(name, "dashboard") und damit durch dieselben Prüfungen wie
-Sprache, Controller und Gehirn (Not-Aus, Arme eingerichtet, Arm-Gesten nur im Stand, beim Gehen nur Kopf). Sagt der Dirigent
-nein, steht der Grund unter den Knöpfen.
-
 Eingebunden in momo_blick.py: Seite /gesten, Daten /gesten.json, Aktionen POST /gesten/ausloesen {name} und /gesten/ruhe (JSON).
 Nur über Tailscale, nur nach Anmeldung (wie alle Seiten des Dashboards).
 """

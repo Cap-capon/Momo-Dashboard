@@ -39,6 +39,7 @@ img{max-width:100%;max-height:92vh;display:block;margin:0 auto}p{margin:8px}</st
 <body><img src="/strom" alt="Kamera"><p>Momo Kamera live &middot; <a href="/bild.jpg" style="color:#9cf">Einzelbild</a></p></body></html>"""
 
 
+# Belichtung nachführen.
 BELICHTUNG_AN = os.environ.get("MOMO_BELICHTUNG", "1") == "1"
 HELL_UNTER, HELL_UEBER = 70.0, 140.0
 BILD_HELL_GENUG, BILD_ZU_HELL, BILD_ZU_DUNKEL = 115.0, 150.0, 55.0

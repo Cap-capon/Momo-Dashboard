@@ -42,6 +42,7 @@ kg2, wk = K.Koerpergefuehl(), W("kopf"); wk.winkel = {"head_yaw": 0.0}
 kg2.takt(wk, 0.0); wk.winkel["head_yaw"] = 20.0; ev = kg2.takt(wk, 0.5)
 check("Kopf drehen erkannt, nach links von Momo aus", ev and "Kopf dreht nach links" in kg2.satz("head_yaw", ev[-1][2]), ev)
 check("werkstatt_laufend legt keinen Assistenten an", K.werkstatt_laufend() is None)
+# Wackeln / Probefahrt: Momo fährt selbst
 kg3, wb = K.Koerpergefuehl(), W("beine"); wb.winkel = {"right_knee": 0.0}; wb.entwurf = {"gelenke": {}}
 kg3.takt(wb, 0.0)
 wb.letzte = {"anfahren": {"ok": True, "gelenk": "right_knee", "_t": time.time()}}

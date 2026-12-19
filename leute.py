@@ -1,5 +1,4 @@
-"""leute.py – alle Menschen im Bild gleichzeitig verfolgen (, „er muss mehrere Leute gleichzeitig erkennen,
-aktuell sieht er immer nur einen“).
+"""leute.py – alle Menschen im Bild gleichzeitig verfolgen.
 
 Momo schaut weiter einen Menschen an (sehen.SICHT["gesicht"]). Diese Liste führt daneben jedes Gesicht als eigene Spur: wo es ist
 und wer es ist. Ein Name gilt erst nach TREFFER eindeutigen Merkmalen derselben Spur und höchstens einmal im Bild. Kein cv2 hier,

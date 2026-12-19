@@ -22,7 +22,7 @@ def _bilder():
     cv2.rectangle(b1, (100, 100), (300, 380), (30, 30, 30), -1); cv2.rectangle(b2, (340, 100), (540, 380), (30, 30, 30), -1)
     j = lambda b: cv2.imencode(".jpg", b)[1].tobytes()
     return {"leer": [j(leer)], "bewegung": [j(b1), j(b2)], "fremd": [j(im[0:512, 0:512])],
-            "steffen2": [j(ausschnitt(860, 150, 1000, 300))]}
+            "tom2": [j(ausschnitt(860, 150, 1000, 300))]}
 
 
 def lesen(dev, w, h):

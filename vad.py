@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """vad.py – erkennt, ob in einer Aufnahme wirklich jemand spricht (Silero VAD v5, ONNX, CPU, ≈ 1 ms je 32 ms Ton).
 
+Anlass: Momo „hörte“ alle paar Sekunden Sätze, die niemand gesagt hat („Hecht!“, „So, ich
 habe ihn gebaut.“). Die Pegel-Schwelle springt auch bei Lüfter, Servos, Tippen und Fernseher an, und Whisper macht aus
 Geräuschen flüssige Sätze. Darum prüft dieses kleine Netz vor Whisper, ob überhaupt Sprache in der Aufnahme ist.
 Modell: onnx-community/silero-vad (MIT), 2,2 MB, lädt dienst_einrichten.sh nach /opt/momo/modelle/silero_vad.onnx.
@@ -9,6 +10,7 @@ import os
 import numpy as np
 
 MODELL = "/opt/momo/modelle/silero_vad.onnx"
+# Wahrscheinlichkeit „Sprache“ je 32-ms-Fenster.
 SCHWELLE = float(os.environ.get("MOMO_VAD_AN", "0.3"))
 MIN_SPRACHE = 0.16
 _S = None

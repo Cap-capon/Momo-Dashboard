@@ -4,14 +4,14 @@ Belegung 1:1 wie im Momo Studio: Menü-Taste schaltet scharf (Beine an, er
 stellt sich hin), danach läuft er mit dem linken Knüppel und dreht mit dem rechten; Menü noch einmal ist Pause, noch einmal weiter.
 Ansicht-Taste 1 s halten: Beine stromlos (das Studio hat dafür keine Taste). Von selbst geht nichts los: Scharf wird er erst, wenn
 die Knüppel nach dem Druck einmal in der Mitte stehen, sonst liefe er mit einem Ruck los.
-Nach jedem Neustart ist alles aus und das Tempo wieder klein. Nur „Alle Richtungen“ bleibt, wie es war (Schalter
-überleben den Neustart); losgehen kann er damit nicht.
+Nach jedem Neustart ist alles aus und das Tempo wieder klein. Nur „Alle Richtungen“ bleibt, wie es war; losgehen kann er damit nicht.
 
 Scharf sein muss man merken: Jeder Wechsel legt eine Ansage ab
 (ansage_holen), gespraech.py spricht sie, jede Seite des Dashboards zeigt „Scharf“. Wer den Knüppel bewegt, ohne dass Laufen an ist,
 bekommt gesagt, welche Taste fehlt.
 
 Anhalten (Menü, Controller weg) heißt AUSLAUF_S lang „walk“ mit Befehl 0 und erst dann Stehpose. Sofort in die starre
+Stehpose kippte er im Zwilling nach vorn.
 
 Schickt eine andere Seite torque_off (Gelenke, Lagesensor, Speichern), ist hier sofort aus. Ebenso nach Sturz, Neustart des Pi oder
 allem, was die Servos stromlos macht: sonst schaltete der nächste „stand“-Befehl sie wieder ein, sobald ihn jemand aufrichtet.
@@ -142,8 +142,7 @@ class Laufsteuerung:
         elif art == "aufstehen" and self.art == "bereit" and not self.scharf_wunsch: self._sagen("beine", "Achtung, meine Beine haben jetzt Strom. Ich stehe.")
 
     def _wieder_am_boden(self, mitte):
-        """Hochheben soll bei Bodenkontakt von selbst wieder freigeben. Erst wenn beide Füße WIEDER_BODEN_S lang
-        Boden haben. Laufen wird dabei nur wieder scharf, und das nur mit Knüppeln in der Mitte: Beim Absetzen läuft er nicht los."""
+
         was, seit = self.wieder
         jetzt, fuesse = self.uhr(), self.Z.get("feet")
         if jetzt - seit > WIEDER_S: self.wieder = None; self.meldung = "Steht. War lange hochgehoben, darum bitte neu einschalten"; return
@@ -157,7 +156,7 @@ class Laufsteuerung:
         elif mitte: self.wieder, self.grund, self.scharf = None, None, True; self.meldung = "Steht wieder und ist scharf. Linker Knüppel: laufen, Menü: aus"
 
     def _knueppel_hinweis(self):
-        """Knüppel bewegt, aber Laufen ist nicht an: Am suchte Tom die Taste, und nichts sagte ihm, welche es ist."""
+        """Knüppel bewegt, aber Laufen ist nicht an: Einmal suchte Tom die Taste, und nichts sagte ihm, welche es ist."""
         if self.scharf: return self._richtung_hinweis()
         if self.wieder or self.art not in ("aus", "bereit", "balancieren"): self.knueppel_seit = None; return
         if max(abs(v) if abs(v) <= 1 else 0.0 for v in self._eingabe()[1]) < HINWEIS_AUSSCHLAG: self.knueppel_seit = None; return
@@ -173,7 +172,7 @@ class Laufsteuerung:
         self._sagen("hinweis", satz)
 
     def _richtung_hinweis(self):
-        """Scharf, aber der Knüppel zeigt nur in eine gesperrte Richtung: Am hielt Tom das für einen Fehler."""
+        """Scharf, aber der Knüppel zeigt nur in eine gesperrte Richtung: Einmal hielt Tom das für einen Fehler."""
         lx, ly, rx = self._eingabe()[1]
         gesperrt = not self.alle_richtungen and not any(fahrbefehl(lx, ly, rx, self.stufe, False))
         if not gesperrt or max(abs(v) if abs(v) <= 1 else 0.0 for v in (lx, ly, rx)) < HINWEIS_AUSSCHLAG: self.knueppel_seit = None; return
@@ -385,8 +384,7 @@ class Laufsteuerung:
             self.leitung.senden({"t": "werkstatt", "op": "gesundheit"}); return None
 
     def balancieren(self):
-        """im Stand mit der Policy ausgleichen üben, ohne Schritte und ohne Controller. Nur aus „Steht“;
-        die Policy bekommt Befehl 0, Sperren und Reflexe des Rückenmarks gelten wie beim Laufen. Ende mit Aus (läuft 2 s aus)."""
+
         with self.l:
             if self.art != "bereit": return "Erst „Nur hinstellen“, dann balancieren"
             if self.Z.get("mode") != "stand": return "Steht noch nicht in der Stehpose"

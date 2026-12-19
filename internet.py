@@ -1,20 +1,15 @@
 #!/usr/bin/env python3
 """internet.py – was Momo über sein Netz weiß und wie gut es über die Zeit war.
 
-„Standort kann auch leer sein, er muss den über den Jetson bekommen. Auch alle anderen Infos, wie
-öffentliche IP, Anbieter, alles, was man auslesen kann. Statistik: eigener Reiter Internet, der die relevanten Infos zum
-aktuellen Netzwerk ausliest und anzeigt. WLAN mit Status: grüne Balken, wie gut das Netz ist, grau der Gesamtbalken.
-24 h, 7 Tage, 14 Tage, Datum filterbar und alle.“
-
 Vom Jetson selbst gelesen (lokal): WLAN-Name, Funkzelle, Band und Kanal, Empfang, Verbindungsrate, Adressen, Router, DNS,
 Tailscale-Adresse (vital.py, ip, iw, /etc/resolv.conf).
 Von außen (DIENST): öffentliche Adresse, Anbieter, ungefährer Ort. Das kann der Jetson nicht selbst wissen. Der Dienst sieht
 dabei nur Momos öffentliche Adresse, wie jede Gegenstelle im Internet; sonst wird nichts geschickt. Er wird beim Start, bei
-einem Netzwechsel und sonst alle sechs Stunden gefragt (ipinfo.io ohne Konto: 1000 Anfragen am Tag je Adresse,
+einem Netzwechsel und sonst alle sechs Stunden gefragt. Abschalten: Einstellungen → Verhalten → „Öffentliche Adresse abfragen“ oder
 MOMO_NETZ_AUSKUNFT=0. Der Ort aus der Adresse stimmt auf die Stadt genau, nicht immer: er zeigt, wo der Anbieter die Adresse
 führt.
 
-Verlauf: jede Minute eine Zeile in netz.db (Empfang, Rate, Antwortzeit, erreichbar, Durchsatz), unbegrenzt aufgehoben
+Verlauf: jede Minute eine Zeile in netz.db (Empfang, Rate, Antwortzeit, erreichbar, Durchsatz), unbegrenzt aufgehoben. Wechsel der öffentlichen Adresse stehen in einer zweiten Tabelle.
 Nur Zahlen und Netznamen, keine Inhalte.
 
 MESSEN am Gerät: Ausgabe von `ip route`, `iw dev … link` und die Antwort des Dienstes sind mit Beispielen geprüft, am

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """verbindung.py – Momos Wächter über WLAN, Internet, Tailscale-Tunnel und das große Gehirn (ai.router).
 
-dass irgendwo stand, was fehlte.
-
 Der Wächter prüft alle TAKT Sekunden vier Dinge und merkt sich Beginn und Ende jedes Ausfalls:
   wlan      eine Funk- oder Kabel-Schnittstelle ist verbunden und hat eine Adresse
   internet  eine Verbindung nach draußen kommt zustande (MOMO_NETZ_PROBE, ohne Daten zu senden)

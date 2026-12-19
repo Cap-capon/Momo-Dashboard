@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """geraeusche.py – Momo lernt gleichmäßige Geräusche und erkennt sie wieder (Staubsaugroboter, Dunstabzug, Waschmaschine).
 
-„es wäre auch cool, wenn er unseren Staubsaugroboter sehen und darauf reagieren könnte. Hören wird er
-ihn sicher. Das Geräusch kann er sich auch speichern.“ Am Gerät stand an dem Abend zehn Minuten lang „lauter Ton, aber keine
-Sprache darin … Das ist ein Geräusch oder Musik“ – Momo hörte ihn also, wusste aber nicht, was es war.
-
 So geht es: Die Hör-Schleife (sprachbefehl_test.py) reicht jeden Tonblock herein, zusammen mit dem Wert der Sprach-Erkennung.
 Blöcke mit Sprache und leise Blöcke zählen nicht. Aus den übrigen entsteht ein Klangbild: die Lautstärke in 32 Tonhöhen-Bändern,
 gemittelt über die letzten Sekunden, ohne die Gesamtlautstärke (ein Staubsauger klingt nah und fern gleich, nur lauter oder
@@ -33,10 +29,11 @@ GLEICH = 0.92                      # ab dieser Ähnlichkeit gilt ein Geräusch a
 JE_NAME = 5                        # höchstens so viele Klangbilder je Geräusch (nah, fern, anderer Raum)
 DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"), "geraeusche.json")
 _L = threading.Lock()
+# Kein Name für ein Geräusch: Ausrufe, Füllwörter, Ja/Nein. Solche Einträge werden nicht
+# gelernt und beim Erkennen übergangen; gelöscht wird nichts.
 KEIN_NAME = re.compile(r"(?:uh+[-\s]?huh+|u+h+|ä+h+m*|hm+|mh+m*|mhm|ok(?:ay|ey)?|ja+|nein|doch|ne+|genau|stimmt|richtig|falsch|egal|nichts|nix|"
                        r"keine?\s+ahnung|weiß\s+(?:ich\s+)?nicht|weiss\s+(?:ich\s+)?nicht|quatsch|danke|bitte|sorry|super|gut|cool|krass|"
                        r"(?:(?:ein|das|kein)\s+)?probleme?|ach\s+so|achso|momo|was|wie|wer|warum|wieso|hallo|hey|"
-                       # „Das klingt nach Yeah.“ – englische Füllwörter und Ausrufe zählen auch nicht als Name
                        r"yeah|yes|yep|yup|no+|nope|wow|oh+|aha+|a+h+|e+h+|huh|okay\s+ja|na\s+und|na\s+gut|nö|nee)", re.I)
 
 

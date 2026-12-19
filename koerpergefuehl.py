@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """koerpergefuehl.py – Momo spürt, wenn seine Gelenke eingerichtet werden, welches Gelenk sich gerade wohin bewegt und wie er steht.
 
-Auftrag „er muss merken, dass ich seine Beine, Arme und den Kopf einstelle und die sich schon bewegen, und er
-muss auch wissen, wohin die sich bewegen“, „könnte er dann auch merken, welches Gelenk ich gerade wohin bewege?“.
-
 Nur lesen: Die Werte kommen aus dem Assistenten der Seite „Gelenke“ (gelenke_werkstatt.py, gleicher Prozess). Meist sind die Servos
 dort stromlos und werden von Hand bewegt; bei „Wackeln“ (Richtung prüfen) und „Probefahrt“ fährt Momo das Gelenk selbst mit Kraft.
-merken, was wir gerade machen“). Dieses Modul schickt nichts an Servos oder Rückenmark und ändert keine Einstellung.
+Das unterscheidet selbst_faehrt(). Dieses Modul schickt nichts an Servos oder Rückenmark und ändert keine Einstellung.
 """
 import collections
 import time
@@ -176,11 +173,6 @@ class Koerpergefuehl:
         return None
 
 
-# ───────────────────────── außerhalb des Assistenten: Anfassen, Sturz, Hochheben ─────────────────────────
-
-# tut und was sein Zweck ist“, „wenn er hinfällt einen Spruch, das muss sein“. Hals und Arme am Jetson: Stellung lesen (nur lesen).
-# Stromlos = jede Änderung zwischen zwei Lesungen kommt von Hand; mit Kraft = weicht das Gelenk deutlich vom gestellten Ziel ab, hält
-# oder drückt jemand dagegen. Beine hängen am Rückenmark: dort meldet der Zustand nur Sturz ("fall") und Hochheben (sperre "hochgehoben").
 LESE_S = 0.5             # so oft werden Hals und Arme gelesen (Bus wird geteilt, MESSEN)
 GEGEN_GRAD = 12.0        # mit Kraft: so weit weg vom Ziel = jemand hält oder drückt (Servo-Nachlauf bei 30 °/s < 5°, MESSEN)
 GEGEN_N = 2              # so viele Lesungen hintereinander
@@ -398,6 +390,9 @@ def spruch_aufgabe(art, letzte, g=""):
             " Erfinde nichts dazu, keine Erlebnisse. Höchstens zwölf Wörter, auf Deutsch, ohne Klammern und ohne Gefühls-Marke.]")
 
 
+# ───────────────────────── was ist an, was ist aus ─────────────────────────
+# „momo denkt immer noch, er hat keine Arme, dabei sind diese sogar an und scharf“, „er muss wissen, was an und aus ist … und verstehen,
+# was passiert“.
 BEIN_MODUS = {"torque_off": "ohne Kraft (stromlos)", "stand": "mit Kraft, du stehst", "walk": "mit Kraft, du läufst", "sit": "mit Kraft, du sitzt"}
 
 
@@ -419,7 +414,7 @@ def _im_staender():
 
 
 def _lauf_text():
-    """Ob er gerade laufen darf (laufsteuerung.py). Am sagte er „laufen kann ich noch nicht“, obwohl nur die Menü-Taste fehlte."""
+    """Ob er gerade laufen darf (laufsteuerung.py)."""
     import sys
     bw = sys.modules.get("bewegung_werkstatt")
     l = bw._W[0].lauf if bw is not None and getattr(bw, "_W", None) else None
@@ -428,6 +423,9 @@ def _lauf_text():
     return "Laufen: gerade aus; zum Laufen drückt man am Controller die Menü-Taste (drei Striche), dann den linken Knüppel"
 
 
+# ───────────────────────── wie steht was, was kann ich bewegen ─────────────────────────
+# „er sollte immer wissen, wie seine Arme, Beine, Kopf und Antennen stehen und was er alles kann. Er kann im Grunde alles bewegen und das
+# sollte er auch wissen.“
 KOENNEN = (" Was du selbst bewegen kannst: Kopf drehen, nicken, zur Seite neigen; beide Arme heben, nach vorn oder zur Seite, Ellbogen "
            "beugen und strecken, Handgelenke drehen, Greifer (deine Hände) öffnen und schließen – einzeln mit dem Werkzeug bewegen, fertige "
            "Gesten mit geste; Antennen wackeln, hängen lassen, aufstellen. Beine: Stehen und Laufen macht dein Rückenmark auf Auslöser "

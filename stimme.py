@@ -18,21 +18,18 @@ MODELL = "/opt/momo/modelle/Qwen3-TTS-12Hz-0.6B-Base"
 REF = "/opt/momo/modelle/momo_de_ref_v3.wav"
 REF_TEXT = "Ich habe achtzehn Gesichter. Das hier ist Freude. Und das ist verliebt. Wütend. Aber nur gespielt."
 CACHE = "/opt/momo/stimme_cache"
-# Welche Stimme: „pocket“ = Pocket TTS (Kyutai, etwa 100 Mio. Parameter, läuft auf der CPU schneller als Echtzeit,
-# belegt etwa 1,1–1,4 GB statt 4,1 GB → Platz für Qwen3-4B). „qwen“ = Qwen3-TTS wie bisher.
+# Welche Stimme: „pocket“ = Pocket TTS. „qwen“ = Qwen3-TTS wie bisher.
 # Ohne Angabe: pocket, wenn installiert. MOMO_POCKET_GERAET=cuda rechnet auf der GPU.
 ART = os.environ.get("MOMO_STIMME", "")
 POCKET_SPRACHE = "german"
-POCKET_STIMME = os.environ.get("MOMO_POCKET_STIMME", "juergen")   # eingebaute deutsche Stimme (
-                                            # nur minimal höher“); „klon“ = aus momo_de_ref_v3.wav klonen (braucht Hugging-Face-Freigabe)
+POCKET_STIMME = os.environ.get("MOMO_POCKET_STIMME", "juergen")   # eingebaute deutsche Stimme
 TONHOEHE = float(os.environ.get("MOMO_TONHOEHE", "1.0"))        # Halbtöne höher (MESSEN nach Gehör); 1 Halbton = 6 % höher und schneller
 TEMPO = float(os.environ.get("MOMO_TEMPO", "0.97"))             # Sprechtempo ohne Tonhöhenänderung; MESSEN
 VI_TEMPO = float(os.environ.get("MOMO_VI_TEMPO", "0.92"))        # Vietnamesisch langsamer; MESSEN
 POCKET_ERSATZ = "juergen"
 
 
-# Mundbilder, die älter als MUND_ALT_S sind, werden nicht mehr geschickt (Mund hinkt nach
-# und passt nicht zum Gesagten). Stockt die serielle Leitung zum Display, standen bis zu 120 Mundbilder (4 s) in der Schlange und kamen verspätet
+# Mundbilder, die älter als MUND_ALT_S sind, werden nicht mehr geschickt. Stockt die serielle Leitung zum Display, standen bis zu 120 Mundbilder (4 s) in der Schlange und kamen verspätet
 # an; lief sie über, fielen die ältesten weg. MUND_VORLAUF_S schickt jedes Mundbild so viel vor seinem Ton (Leitung und Zeichnen im Display).
 MUND_ALT_S = 0.12                                         # MESSEN
 MUND_VORLAUF_S = float(os.environ.get("MOMO_MUND_VORLAUF", "0.06"))   # MESSEN: Mund zu spät → größer, zu früh → kleiner
@@ -41,7 +38,7 @@ MUND_JE_S = 15                                            # Mundbilder je Sekund
 
 class Nebenher:
     """Ruft f(x) in einem eigenen Faden auf. Die Abspielschleife schickt je Bild Mund und Antennen los; blockiert die
-    Sätzen), stand bisher auch der Ton. Ist die Schlange voll, fällt das älteste Mundbild weg; Mundbilder älter als MUND_ALT_S
+    serielle Leitung dabei, stand bisher auch der Ton. Ist die Schlange voll, fällt das älteste Mundbild weg; Mundbilder älter als MUND_ALT_S
     fallen ebenfalls weg."""
     def __init__(self, f):
         self.f, self.q = f, queue.Queue(maxsize=120)
@@ -113,18 +110,14 @@ APLAY_AUF = 0.12                            # s, bis aplay das Gerät geöffnet 
 # kleben die Sätze aneinander, denn jeder wird einzeln gerechnet und endet kurz nach dem letzten Laut. MESSEN nach Gehör
 SATZ_PAUSE = float(os.environ.get("MOMO_SATZ_PAUSE", "0.15"))
 LAUT_START = float(os.environ.get("MOMO_LAUT", "2.0"))  # MESSEN: Verstärkung
-# Lautheit über den Sprachpegel (RMS), nicht über die Spitze: 11.11. lag die Spitze schon bei 0,95 → Verstärkung 1,0,
-# trotzdem leise. Ziel −14 dBFS RMS; was darüber hinausragt, drückt ein weicher Begrenzer (ab 0,6, Decke 0,98).
-# Simulation mit der echten Stimme (15 Sätze, 70 s): Ziel 0,2
-# ergab Verstärkung 4,0×, Spitzen vor dem Begrenzer bis 1,53, 2,2 % der Sprache im Begrenzer, Verzerrung nur 28 dB unter dem Signal.
-# Jetzt gilt das Ziel bisher (0,2) minus LAUT_DB; ab Werk −5 dB (≈ 0,11): Verstärkung 2,2×, Spitzen 0,84 (Ruf), 0,03 % im Begrenzer, Verzerrung 71 dB unter dem Signal.
-# Einstellbar im Dashboard (Einstellungen → „Lautstärke der Stimme“, −15 bis 0 dB, gilt sofort). Leiser hilft auch dem Hören:
-# was der Lautsprecher verzerrt, kann die Echo-Unterdrückung des ReSpeaker nicht herausrechnen. MESSEN am Gerät (Eigenecho-Zeilen).
 LAUT_ZIEL_BISHER = 0.2
 LAUT_DB = float(os.environ.get("MOMO_LAUT_DB", "-5"))
 LAUT_ZIEL_RMS = float(os.environ.get("MOMO_LAUT_RMS", "0") or 0) or LAUT_ZIEL_BISHER * 10 ** (LAUT_DB / 20)
 LAUT_MAX = 6.0
 LAUT_MIN = 0.3                              # bisher 1,0 – damit ließ sich die Stimme nicht unter ihren Rohpegel (−26 dBFS) senken
+# Weitere Sprachen in derselben Stimme. Pocket TTS hat je Sprache ein eigenes Modell; die Stimme „juergen“ gibt es
+# in jedem. Geladen wird erst beim ersten Satz in der Sprache, immer nur ein Fremdsprachen-Modell zugleich; nach FREMD_HALTEN
+# Sekunden ohne Gebrauch wird es entladen.
 AUSSPRACHE = [(re.compile(r"Roboter"), "Robbotter"), (re.compile(r"roboter"), "robbotter"), (re.compile(r"ROBOTER"), "ROBBOTTER"),
               (re.compile(r"\bonline\b"), "onlein"), (re.compile(r"\bOnline\b"), "Onlein"), (re.compile(r"\bONLINE\b"), "ONLEIN")]
 
@@ -199,6 +192,10 @@ def satz_sprache(satz, rede, en_bereit):
     if rede == "de" and en_bereit and en >= 2 and en >= 3 * de and len(w) >= 3: return "en"      # „Im“ (I'm ohne Apostroph) ist auch deutsch
     return rede
 FREMD_HALTEN = 600
+# Feste Sprachen: Ihr Modell wird beim Start geladen und bleibt geladen; das System lagert es mit dem Rest auf die NVMe aus
+# (momo-auslagern) und holt es beim ersten Satz zurück. Kein „Moment.“ mehr beim Wechsel. Vietnamesisch läuft über VieNeu
+# (stimme_vi.py) und wird dort vorgewärmt. MESSEN am Gerät: Ladezeit, freier Speicher danach, Zeit bis zum ersten Ton nach
+# dem Wechsel (Zeile „Sprachwechsel …“ im Protokoll). MOMO_SPRACHEN_FEST= (leer) schaltet das Vorladen ab.
 FEST_SPRACHEN = [x.strip() for x in os.environ.get("MOMO_SPRACHEN_FEST", "en").split(",") if x.strip() in SPRACH_MODELL]
 FEST_MIN_FREI = int(os.environ.get("MOMO_SPRACHEN_FEST_MB", "900"))     # MB frei, die nach dem Vorladen bleiben müssen (MESSEN)
 FREMD_PROBE = {"en": "Hello, this is a short test sentence.", "es": "Hola, esta es una frase corta de prueba.",
@@ -207,6 +204,8 @@ FREMD_PROBE = {"en": "Hello, this is a short test sentence.", "es": "Hola, esta 
 VI_PEGEL = float(os.environ.get("MOMO_VI_PEGEL", "0.85"))    # vietnamesische Stimme: Sprachpegel relativ zur deutschen (1 = gleich); MESSEN
 KNIE, DECKE = 0.7, 0.98                     # Knie 0,6 → 0,7, der Begrenzer greift nur noch bei echten Ausreißern
 NACHHALL = 0.7                              # s nach dem letzten Ton taub (11.11.: 0,3 s → Servo-/Raumgeräusch als „Danke.“)
+# Eigener Name im eigenen Satz. Solange ein Satz mit „Momo“ zu hören ist und EIGEN_NAME_NACH s danach, meldet
+# eigener_name_jetzt() True; gespraech.name_gehoert bricht dann nicht ab. 15 feste Sätze enthalten den Namen.
 EIGEN_NAME_NACH = 1.2                       # s nach dem Satz (Nachhall + Verzug der Namens-Erkennung; MESSEN)
 _EIGEN_NAME = re.compile(r"\bmomos?\b", re.I)                # auch „Momos Gehirn“
 
@@ -381,6 +380,8 @@ class Stimme:
                   "     2. am Jetson: /opt/momo/venv/bin/hf auth login   (Token von huggingface.co/settings/tokens, Art „Read“)\n"
                   "     3. sudo systemctl restart momo")
         self._mess("Stimmvorlage")
+        # 8-Bit-Gewichte für die Linear-Schichten (98 von 110 Mio. Parametern): rechnet auf der CPU schneller und braucht weniger
+        # Speicher.
         self.int8 = False
         if geraet == "cpu" and os.environ.get("MOMO_POCKET_INT8", "1") == "1":
             try:
@@ -422,7 +423,7 @@ class Stimme:
                 if 3 in werte and werte[3] <= werte[bester] * 1.12: bester = 3    # Unterschiede unter 12 % sind Rauschen: 3 Fäden lassen Platz für Gehirn und Sehen
                 torch.set_num_threads(bester)
                 self.faeden, self.rtf_ruhe = bester, werte[bester]
-                # Im Gespräch rechnet sie langsamer als in Ruhe (Gehirn und Sehen laufen mit: 12.11. Ruhe 1,53, Gespräch 2,18).
+                # Im Gespräch rechnet sie langsamer als in Ruhe.
                 self.rtf = max(self.rtf, werte[bester] * 1.3)
                 # Langsamer als gesprochen: nur fertig gerechnete Sätze abspielen. Dann gibt es Pausen zwischen den Sätzen,
                 # aber keine Aussetzer mitten im Wort.
@@ -472,6 +473,7 @@ class Stimme:
     # ---------------------------------------------------------------- Speicher (8 GB teilen sich Qwen3, Whisper, Stimme)
     def _sparen(self):
         """Nach dem Anlegen der Stimmvorlage Teile freigeben, die nur dafür gebraucht wurden, und das große Text-Embedding
+        verkleinern:
         - Encoder des Sprach-Tokenizers und Sprecher-Encoder: nur für create_voice_clone_prompt, beim Sprechen
           (voice_clone_prompt übergeben) nicht mehr benutzt; gesprochen wird nur über den Decoder.
         - Text-Embedding des Talkers (151 936 × 2048, bf16 = 622 MB): int8 je Zeile mit eigener Skala = 311 MB.
@@ -562,9 +564,7 @@ class Stimme:
         return raus
 
     def _neue_antwort(self):
-        """Beginn einer neuen Antwort: ein Abbruch der vorigen gilt nicht mehr. Bis löschte erst `_abspielen_frei` die
-        Abbruch-Marke, nach dem Warten auf Ruhe und auf das Tongerät. In dieser Zeit sah der Erzeuger der neuen Antwort noch die Marke
-        stumm)."""
+        """Beginn einer neuen Antwort: ein Abbruch der vorigen gilt nicht mehr."""
         ev = getattr(self, "_abbruch", None)
         if ev is None: ev = self._abbruch = threading.Event()
         ev.clear(); self.abgebrochen = False
@@ -596,9 +596,6 @@ class Stimme:
     def stuecke(self, satz):
         """Liefert Audio-Stücke (float32, self.sr) für einen Satz."""
         vi = getattr(self, "vi", None)
-        # . Im Unterricht lief „xin chào“ über die
-        # deutsche Stimme: Erkannt wurde Vietnamesisch nur an Sonderzeichen, „xin chào“ hat nur ein à (zählt erst ab zwei), und der
-        # Unterricht setzte rede_sprache nie auf „vi“. Jetzt gilt rede_sprache == "vi" (Unterricht, vietnamesisches Gespräch) immer.
         vi_satz = getattr(self, "rede_sprache", "de") == "vi" and not getattr(self, "_vi_ansage", False)   # die deutsche Ansage „Moment, ich hole …“ nicht auf Vietnamesisch
         if self.pocket is not None and (vi is None or not vi.verfuegbar()):
             import stimme_vi
@@ -614,18 +611,17 @@ class Stimme:
                     self._vi_ansage = True
                     try: yield from self.stuecke("Moment, ich hole kurz meine vietnamesische Stimme.")
                     finally: self._vi_ansage = False
+                # Am Jetson rechnet die vietnamesische Stimme langsamer als sie spricht.
+                # Stück für Stück abgespielt stockte sie mitten im Wort („verschluckt Wörter“, Tom). Darum den Satz erst
+                # ganz rechnen, dann abspielen; dazu etwas langsamer („zu schnell“), ohne die Tonhöhe zu ändern.
                 teile = list(vi.stuecke(satz))
                 if not teile: return
                 x = np.concatenate(teile)
                 vt = VI_TEMPO * float(getattr(self, "lehr_tempo", 1.0) or 1.0)      # im Unterricht langsamer, je nach Niveau (gespraech.lektion_sagen)
                 if abs(vt - 1.0) > 0.02:
                     x = Tempo(vt, self.sr).fuettern(x, ende=True)
-                # Lautstärke an die deutsche Stimme angleichen (
-                # Deutsch, leicht übersteuert“). Die Verstärkung ist auf den Pegel der deutschen Stimme eingemessen; die
+                # Lautstärke an die deutsche Stimme angleichen. Die Verstärkung ist auf den Pegel der deutschen Stimme eingemessen; die
                 # vietnamesische Stimme kommt lauter aus dem Modell und wurde gleich hoch verstärkt.
-                # war sie nach der ersten Fassung immer noch lauter: Die deutsche Stimme erreicht das Ziel
-                # nicht immer (Verstärkung ist bei LAUT_MAX gedeckelt), die vietnamesische wurde aber aufs Ziel gebracht.
-                # Jetzt gilt der gemessene Pegel der deutschen Stimme selbst als Maß.
                 rms = _pegel_rms(x, self.sr)
                 ziel = getattr(self, "rms_de", 0.0) or (LAUT_ZIEL_RMS / self.gain if self.gain > 0 else 0.0)
                 if rms > 1e-3 and ziel > 0:
@@ -743,6 +739,7 @@ class Stimme:
 
     def _vorlauf(self, d):
         if getattr(self, "ganze_saetze", False): return 1e9         # erst spielen, wenn der Satz fertig gerechnet ist
+        # Im Gespräch rechnet die Stimme ungleichmäßig. Darum mit 25 % Aufschlag rechnen: lieber eine halbe Sekunde später anfangen als mitten im Wort stocken.
         r = self.rtf * 1.25
         return 0.3 if r <= 1 else max(0.3, d * (1 - 1 / r) * 1.15 + 0.3)
 
@@ -781,10 +778,8 @@ class Stimme:
         zu hören ist Abtastwert n ab t_ton + n / sr. Geschrieben wird immer so, dass VORAUS s Ton auf Vorrat liegen;
         ist gerade nichts zu sagen (nächster Satz wird noch gerechnet), ist der Vorrat Stille. So läuft der ALSA-Puffer nie
         leer. Jedes Mundbild geht genau dann raus, wenn sein Stück zu hören ist.
-        des ALSA-Puffers. Folge im Protokoll der Nacht 14.11.: 78 „underrun“ von aplay, immer an einer Satzgrenze (aplay
-        meldet über plughw die Zeit seit Start des Stroms: 1001 ms und 2003 ms = Länge von „Ja?“ und „Ich hab dich nicht
-        ganz verstanden.“); nach jedem füllt aplay den Puffer neu, also 0,2–0,4 s Extra-Pause je Satzgrenze, und der Mund
-        lief dem Ton davon. Derselbe Verzug hielt auch den ersten Ton 0,33 s zurück."""
+        Vorher begann jeder Satz mit einem Stück und dann MUND_VERZUG = 0,2 s Schreibpause: genau die Länge
+        des ALSA-Puffers."""
         sr = self.sr
         t_auf = time.monotonic()
         auf = lambda: subprocess.Popen(["aplay", "-q", "-D", GERAET, "-B", "200000", "-t", "raw", "-f", "FLOAT_LE", "-r", str(sr), "-c", "1"],
@@ -987,8 +982,7 @@ class Stimme:
         return x
 
     def pegel_db(self, db, start=False):
-        """Lautstärke der Stimme in dB gegenüber dem Stand (−15 … 0) setzen. Beim Start vor dem Einmessen; danach
-        (Dashboard) gilt der neue Wert sofort: die laufende Verstärkung wird im selben Verhältnis mitgeführt."""
+        """Lautstärke der Stimme in dB gegenüber dem Stand (−15 … 0) setzen."""
         global LAUT_ZIEL_RMS, LAUT_DB
         try: db = min(0.0, max(-15.0, float(db)))
         except (TypeError, ValueError): return
@@ -1085,8 +1079,7 @@ def _fehlertext(p, zeigen=False):
 
 def aplay_reste(ausser=()):
     """Beendet eigene aplay-Kindprozesse, die noch leben, und gibt ihre Zahl zurück. Aufruf nur mit der Sperre „ausgabe“ in
-    aplay wartet dabei auf Daten von der Leitung und beendet sich erst mit dem nächsten Stück oder dem Ende der Leitung.
-    Beides kam nie. Es hielt das Tongerät fest, jeder Satz danach scheiterte mit „Device or resource busy“."""
+    der Hand: dann darf keines mehr laufen."""
     n, ich = 0, os.getpid()
     try: liste = os.listdir("/proc")
     except OSError: return 0

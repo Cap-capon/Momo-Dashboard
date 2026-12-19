@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """wiki_vorfuehr.py – Gedächtnis für den Vorführ-Modus (Videos, Gäste).
 
-Die Seite „Gedächtnis“ zeigt im Vorführ-Modus nicht Momos laufendes Gedächtnis, sondern einen ausgesuchten Auszug daraus
-(vorfuehr_gedaechtnis.json neben der Datenbank, von Hand durchgesehen; „wir nehmen unseren und ändern
-dann ab“). Was dort nicht steht, kommt nie ins Bild, auch nichts neu Gelerntes. Fehlt die Datei oder ist sie beschädigt,
+Die Seite „Gedächtnis“ zeigt im Vorführ-Modus nicht Momos laufendes Gedächtnis, sondern einen ausgesuchten Auszug daraus. Was dort nicht steht, kommt nie ins Bild, auch nichts neu Gelerntes. Fehlt die Datei oder ist sie beschädigt,
 erscheinen die erfundenen Einträge unten. Gleiche Klasse (wiki.Wiki), eigene Datei im Zwischenspeicher des Systems. Momos Antworten benutzen sie nicht. Was er über sich
 selbst sagt, stimmt (momo_vorfuehrung.md). Die Nummern beginnen weit über denen der echten Einträge, damit ein Löschknopf
 auf einer noch offenen Seite nie einen echten Eintrag trifft."""

@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """einstellungen.py – Seite „Einstellungen“ der Live-Ansicht und die Werte dahinter.
 
-kann“, „es gibt nur einen User, sein eigener Name“, „2-Faktor über Authenticator-App … nur alle 2 Wochen nötig“.
-
 Was hier eingestellt wird und wo es liegt (alles unter /opt/momo/wissen, nur für momo lesbar):
   einstellungen.json   Verhalten: großes Gehirn an/aus, Wartezeit, eigene Worte, Musikquellen, Lautstärke der Musik,
                        Fernsehen merken, Adresse des Rückenmarks, Standort (für Wetter und Lage)
-                       (Kamerabilder bleiben immer auf dem Roboter, kein Schalter dafür)
   llm_<name>.env       Zugänge zu Sprachmodellen (Adresse, Modell, Token, eigener Server ja/nein). Der Token wird nur
                        geschrieben, nie wieder angezeigt und nie an den Browser zurückgegeben.
   anmeldung.json       Anmeldename, zweiter Faktor, Sitzungen (anmeldung.py)
@@ -221,11 +218,6 @@ def gehirn_weg(name):
     return ""
 
 
-# ------------------------------------------------------------------ Konten für Mail und Kalender
-
-# Dashboard hinterlegen, oder Google-Account und Outlook möglich machen.“ Hier liegen nur die Zugänge (Datei konto_<name>.env,
-# nur für den Benutzer momo lesbar). Das Passwort gibt Tom selbst ein; es wird nie wieder angezeigt, steht in keiner Antwort
-# an den Browser und in keiner Protokollzeile. Momo liest damit noch nichts: Termine und Mails folgen in einer späteren Runde.
 KONTO_ART = {"imap": ("Mail (IMAP)", "", 993), "caldav": ("Kalender (CalDAV)", "", 443), "google": ("Google (Mail über IMAP)", "imap.gmail.com", 993),
              "outlook": ("Outlook / Microsoft 365 (IMAP)", "outlook.office365.com", 993)}
 

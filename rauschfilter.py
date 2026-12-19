@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
-"""rauschfilter.py – nimmt gleichmäßiges Rauschen aus einem gehörten Satz, bevor Whisper ihn bekommt (
-„wir müssen eventuell Nebengeräusche rausfiltern“).
+"""rauschfilter.py – nimmt gleichmäßiges Rauschen aus einem gehörten Satz, bevor Whisper ihn bekommt.
 
 Verfahren (nur numpy, je Satz wenige Millisekunden): Kurzzeit-Spektrum (32 ms Fenster, 8 ms Schritt) → Rausch-Spektrum aus den
 Teilen ohne Sprache (laut vad.py; ohne VAD das leiseste Fünftel je Frequenz) → je Zeit und Frequenz abschwächen, was nicht über
 dem Rauschen liegt (höchstens um ABSENKEN_DB) → zurück in Ton. Unter TIEF_HZ wird alles weggenommen (Brummen, Tritt, Lüfter).
-
-Servo-Fahrten und andere Stimmen hilft er nicht; die ändern sich schneller als das Rausch-Spektrum.
-MOMO_RAUSCHFILTER: 0 = aus, 1 = an, messen = jeder Satz geht roh an Whisper, der gefilterte zusätzlich nur zum Vergleich ins Protokoll.
 """
 import os
 import numpy as np

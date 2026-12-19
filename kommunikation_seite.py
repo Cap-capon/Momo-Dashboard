@@ -1,16 +1,9 @@
 #!/usr/bin/env python3
 """kommunikation_seite.py – Seite „Kommunikation“ der Live-Ansicht.
 
-„ich will auch sehen, was er hört; wenn er Seiten im Internet öffnet, um zu recherchieren, will
-ich das auch wissen … in einem anderen Tab Kommunikation“.
-
 Links das Gespräch: alles, was Momo gehört hat (beantwortet, ohne „Momo“ nicht beantwortet, verworfen mit Grund) und was er
 gesagt hat, mit dem Modell, das gedacht hat. Rechts das Internet: Suchbegriffe, Treffer mit Adresse, gelesene Seiten,
 Musik-Abrufe. Darunter das Protokoll des Programms (dieselben Zeilen wie `journalctl -u momo`), mit Filter.
-
-Ablauf (wie gehört, warum es ihm galt, welche Stimme, Suche und gelesene Seiten, Werkzeuge, welches Gehirn, Zeiten). Eine
-Recherche steht rechts als ein Block: Anfrage, gelesene Seiten mit der gelesenen Stelle, Treffer, Antwort. Der Merkzettel
-zeigt Timer, Wecker, Erinnerungen, Listen und wartende Nachrichten (nur wer für wen, nie den Wortlaut).
 
 Daten: /ereignisse (laufender Strom, wie die Seite „Live“), /alltag.json und /log.json?ab=<nr>. Gespeichert wird nichts: Ereignisse und
 Protokollzeilen liegen nur im Arbeitsspeicher von gespraech.py. Nur über Tailscale und nach Anmeldung."""

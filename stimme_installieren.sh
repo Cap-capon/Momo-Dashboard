@@ -1,4 +1,16 @@
 #!/usr/bin/env bash
+# stimme_installieren.sh – Momos Stimme (Qwen3-TTS-12Hz-0.6B-Base, Stimme geklont aus momo_de_ref_v3.wav) auf dem Jetson.
+#
+# Doku: 06_dev_handoff/04_Software_Gehirn.md, Abschnitt „Momos Stimme“.
+# Weg zu PyTorch: Unter JetPack 7.2 nutzt der Orin die SBSA-Pakete, die offiziellen PyTorch-Wheels
+# für CUDA 13.2 laufen (NVIDIA-Forum „How do I correctly install PyTorch on Jetpack 7.2?“, torch 2.12 + cu132).
+# Alles in eine eigene Umgebung /opt/momo/venv (System-Python bleibt sauber), Modelle unter /opt/momo/modelle.
+#
+# Ablauf am Mac:
+#   scp -r …/09_code/inbetriebnahme momo@<ip>:~/
+#   scp …/05_mockups/animation/stimmprobe/momo_de_ref_v3.wav momo@<ip>:~/
+#   am Jetson:  bash ~/inbetriebnahme/stimme_installieren.sh
+# Wiederholbar: fertige Schritte werden erkannt und übersprungen.
 set -euo pipefail
 
 MOMO=/opt/momo
@@ -40,6 +52,9 @@ TFULL=$("$P" -c "import torch;print(torch.__version__)")
 ok "PyTorch $TFULL rechnet auf der GPU"
 
 schritt "4/6 torchaudio passend zu torch $TV, qwen-tts ohne gradio"
+# torchaudio ist eingefroren.
+# qwen-tts braucht davon nur torchaudio.compliance.kaldi (reines Python, nur für den 25-Hz-Tokenizer, Momo nutzt 12 Hz).
+# Darum torchaudio 2.11.1 ohne Abhängigkeiten neben das neue torch legen und den Import prüfen.
 if ! "$P" -c "import torchaudio.compliance.kaldi" 2>/dev/null; then
   "$P" -m pip install --no-deps "torchaudio==2.11.1+cu132" --index-url "$IDX" || true
 fi
@@ -71,6 +86,8 @@ echo "torch==$TFULL" > /tmp/momo_torch_pin.txt          # verhindert, dass pip t
 ok "Pakete da"
 
 schritt "4b/6 Schnelle Stimme: faster-qwen3-tts (CUDA-Graphen + Streaming)"
+# Ersetzt qwen-tts durch qwen-tts-hf (gleiches Paket qwen_tts, neuere transformers). gradio (Web-Demo) wird nicht gebraucht.
+# transformers fest auf 5.15.1: ab 5.22 ist MimiModel.upsample eine Property → qwen-tts-hf bricht beim Laden ab
 if ! "$P" -c "import faster_qwen3_tts, transformers; assert transformers.__version__ == \"5.15.1\"" 2>/dev/null; then
   "$P" -m pip uninstall -y qwen-tts >/dev/null 2>&1 || true
   "$P" -m pip install -q --no-deps "faster-qwen3-tts==0.5.4" "qwen-tts-hf==0.1.1.post1"

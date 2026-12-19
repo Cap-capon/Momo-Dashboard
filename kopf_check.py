@@ -8,6 +8,7 @@ Aufruf auf dem Jetson:  cd ~/inbetriebnahme && python3 kopf_check.py
 Ergebnisse:  ~/momo_check/bericht.txt, kamera.jpg, mikro.wav, ton.wav
              zum Ansehen am Mac: scp -r momo@momo.example.ts.net:~/momo_check <Projekt>/09_code/inbetriebnahme/ergebnisse/
 
+Kabel und Ports: Jetson USB-A 1 → D5 → Kopf-Hub (FE1.1s).
   Hub USB1 D19 Bus-Adapter Antennen (CH343 1a86:55d3, IDs 40/41, 5 V Mini560 an der grünen Klemme, Jumper B)
   Hub USB2 D16 CH340-Stick (1a86:7523) → CrowPanel J12, 921600 Bd, JSON-Zeilen (Firmware 3.5.0: ping → pong)
   Hub USB3 D18 Kamera Svpro (UVC)          Hub USB4 D17 ReSpeaker Lite (USB-Audio) → D20 Lautsprecher

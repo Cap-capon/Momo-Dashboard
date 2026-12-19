@@ -5,7 +5,7 @@
 # Sprechen, Sehen und Menschen erkennen bleiben lokal und laufen auch ohne diese Zugänge (Briefing M7).
 # Hinaus geht nur die Sachfrage bzw. der Suchbegriff, bekannte Namen ersetzt.
 #
-#   Sprachmodell  OpenAI-kompatibel: Workstation (vLLM/Ollama), OpenAI, Mistral, OpenRouter …  |  Anthropic (Claude)
+#   Sprachmodell  OpenAI-kompatibel: Workstation (vLLM/Ollama), OpenAI, Mistral, OpenRouter …  |  Anthropic
 #   Suche         SearXNG (eigene Instanz, ohne Konto, z. B. auf der Workstation)  |  Brave Search API (Schlüssel)
 # Tokens werden unsichtbar eingegeben und nur auf dem Jetson gespeichert: /opt/momo/wissen/*.env (nur für momo lesbar).
 # Aufruf am Jetson:  bash ~/inbetriebnahme/grosshirn_einrichten.sh

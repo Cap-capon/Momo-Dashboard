@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüft:      Antwortet der INA226 und misst er Akkuspannung und Strom.
 Verkabelung: Logik: VCC/GND/SDA/SCL über das zweite QT-Kabel vom BNO055 (Karte D5), Adresse 0x40 (A0, A1 auf GND).
-             Leistung: Akku → Hauptsicherung 15 A → IN+, IN− → Werkstatt-XT60 , 12 AWG.
+             Leistung: Akku → Hauptsicherung 15 A → IN+, IN− → Werkstatt-XT60, 12 AWG.
              Shunt 2 mΩ auf der Platine.
 Erwartet:    Manufacturer-ID 0x5449, Die-ID 0x226x (letzte Stelle = Chip-Revision; Datenblatt nennt 0x2260).
              Busspannung = Akkuspannung (10,5–12,6 V). Strom ≈ 0 ohne Last, positiv bei Verbrauch.

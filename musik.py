@@ -28,14 +28,12 @@ BLOCK = RATE // 10                              # 100 ms je Schreibvorgang
 GERAET = "plughw:CARD=Lite,DEV=0"
 ORDNER = os.environ.get("MOMO_MUSIK_ORDNER", "/opt/momo/musik")
 # Reihenfolge der Quellen für Lieder nach Titel, durch Komma getrennt: soundcloud, youtube; „aus“ schaltet beide ab.
-# erst SoundCloud, findet sich dort nichts, YouTube.
 QUELLE = os.environ.get("MOMO_MUSIK_QUELLE", "soundcloud,youtube")
 PEGEL = float(os.environ.get("MOMO_MUSIK_PEGEL", "0.5"))            # 0…1, Lautstärke gegenüber Momos Stimme (MESSEN am Gerät)
 ZIEL_RMS = 0.10                                 # darauf wird die Musik eingepegelt, dann × pegel
 PUFFER_S = 180                                  # s Ton, die in einer Pause (Momo spricht oder hört zu) vorgehalten werden, damit das Laden nicht stockt
 WARTEN_S, WARTEN_TITEL_S = 15, 40               # s bis zum ersten Ton: Radio / Lied über yt-dlp (lädt erst die Seite). MESSEN
-ALSA_VERZUG = 0.39
-                                                # 420 ms nach dem Schreiben im Mikrofon, davon rund 30 ms Weg Mikrofon; bis dahin 0,2 s angenommen)
+ALSA_VERZUG = 0.39                              # s: so viel später ist der Ton zu hören
 TAKT_ANSTIEG_S = 0.0                            # s: so viel später als der Schlag meldet die Energie-Kurve den Anstieg (Simulation: im Mittel 0; MESSEN)
 TANZ_VORLAUF_S = 0.03                           # s: Weg des Befehls bis zum Servo (Annahme; MESSEN)
 RADIO_API = ["https://de1.api.radio-browser.info", "https://all.api.radio-browser.info"]
@@ -70,15 +68,14 @@ _WEG = re.compile(rf"\b(momo|hey|bitte|please|mal|mir|uns|me|us|doch|jetzt|now|w
 
 
 _TITEL = re.compile(r"\b(?:spiel(?:e|st)?|play|put on)\b[\s,:]+(.+)", re.I)
+# „Spiel etwas von SoundCloud“, „Such auf YouTube nach …“. Whisper schreibt auch „Softcloud“ und „Sound Cloud“.
 _SC, _YT = r"so\w{1,3}[ -]?cloud", r"you[ -]?tube"
 DIENST = re.compile(rf"\b(?:(?:von|auf|bei|aus|über|via|from|on|in)\s+)?(?:({_SC})|({_YT}))\b", re.I)
 STANDARD = os.environ.get("MOMO_MUSIK_STANDARD", "chill mix")        # was läuft, wenn nur der Dienst genannt ist
 
 
 def wunsch(text):
-    """Was soll laufen? → {"art": "radio"|"titel"|"egal", "q": Suchbegriff} oder None, wenn der Satz keine Musik will.
-    besten.“ suchte „Alles gut sollst Jazz am besten“. Darum: Eine genannte Richtung (Jazz, Rock …) gewinnt immer und geht
-    ans Radio. Ein Titel wird nur gesucht, wenn er hinter „spiel …“/„play …“ steht; sonst läuft irgendeine Musik."""
+    """Was soll laufen? → {"art": "radio"|"titel"|"egal", "q": Suchbegriff} oder None, wenn der Satz keine Musik will."""
     if not text or not AN.search(text): return None
     md = DIENST.search(text)
     if md:                                             # ein Dienst ist genannt: dort suchen, nie Radio
@@ -86,6 +83,7 @@ def wunsch(text):
         t = DIENST.sub(" ", re.sub(r"[.!?„“\"]", " ", text))
         nach = re.search(r"\bnach\s+(.+)", t, re.I)
         t = nach.group(1) if nach and re.search(r"\bsuch\w*", text, re.I) else re.sub(r"^.*?\b(?:spiel(?:e|st)?|play|put on|such\w*|mach\w*)\b", " ", t, count=1, flags=re.I)
+        # „youtube musik anmachen ? kannst du das“ suchte den Titel „anmachen“ und fand Comedy-Videos
         t = re.sub(r"\b(an|aus|ab)?(machen|schalten|spielen|stellen|hören|starten)\b|\b(abspielen|laufen lassen|geht das|kannst du das|kann er das|schaffst du das|"
                    r"ist das möglich|möglich|gern|gerne|bitte|irgendwas|irgendetwas|was schönes|etwas schönes)\b", " ", t, flags=re.I)
         q = " ".join(w for w in _WEG.sub(" ", t).split() if len(w.strip("-?!.,")) > 1)
@@ -154,10 +152,6 @@ YTDLP = [sys.executable, "-m", "yt_dlp"]
 
 
 # ------------------------------------------------------------------ welches ffmpeg?
-# am Gerät: Das ffmpeg im Suchpfad des Jetson kennt weder Netz-Adressen noch MP3 oder AAC („Invalid data found
-# when processing input“ nach genau 1 MB Strom: 62 s bei 128 kbit/s, 25 s bei 320 kbit/s) und scheitert bei Liedern von
-# YouTube („Error opening output files“). Es ist ein abgespecktes ffmpeg, das vor dem vollständigen im Pfad liegt. Darum
-# sucht Momo selbst das ffmpeg, das am meisten kann, und sagt im Protokoll, was welchem fehlt.
 FF_KANDIDATEN = [os.environ.get("MOMO_FFMPEG", ""), "ffmpeg", "/usr/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
 FF_NOETIG = ("MP3", "AAC", "Rohton")              # ohne das läuft kein Radio
 _FF = {}
@@ -289,6 +283,8 @@ def radio(q="", tag=False, n=6):
             if not d and tag:                    # Richtung ohne deutschen Sender: weltweit
                 p.pop("countrycode", None); d = _json(f"{basis}/json/stations/search?{urllib.parse.urlencode(p)}")
             raus = [(s.get("name", "").strip(), s.get("url_resolved") or s.get("url")) for s in d if (s.get("url_resolved") or s.get("url"))]
+            # Namen wie „# TOP 100 DJ CHARTS - DJ REMIX & CHARTS RADIO @ TikTok Charts, …“ sind Werbung in
+            # eigener Sache: solche Sender nur, wenn es keine anderen gibt. Gleiche Namen nur einmal.
             gut, gesehen = [], set()
             for nm, u in raus:
                 if not sender_name_ok(nm) or nm.lower() in gesehen: continue
@@ -447,8 +443,7 @@ _KUERZEL_MIT_VOKAL = {"ARD", "ORF", "UKW", "EDM", "USA", "AC", "OE", "OK", "UK",
 
 
 def sprechbar(name):
-    """Sender- oder Liedname so, dass die Stimme ihn sagen kann („Radionamen werden nicht korrekt
-    oder kryptisch ausgesprochen“; angesagt wurden „SWR3“, „80s80s Radio“, „TOP 100 DJ CHARTS - DJ REMIX &“).
+    """Sender- oder Liedname so, dass die Stimme ihn sagen kann.
     Nur der Teil vor dem ersten Trenner; Abkürzungen buchstabiert („SWR3“ → „Ess Weh Err drei“), Jahrzehnte als Wort
     („80s80s Radio“ → „Achtziger Radio“), kleine Zahlen als Wort, GROSS geschriebene Wörter normal."""
     n = re.sub(r"[\(\[\{].*?[\)\]\}]", " ", name or "")
@@ -536,9 +531,6 @@ class Takt:
         i = int(np.argmax(ac * gew)); L = int(lags[i])
         self.sicher = float(ac[i] / (a.var() + 1e-9))
         if self.sicher < 0.08: return
-        # Schlagabstand feiner als ein Rechenschritt (21 ms) – Spitze
-        # der Autokorrelation mit einer Parabel durch die Nachbarn; Lage des Schlags als Phase über alle Anstiege (statt ganzzahligem Falten).
-        # Simulation sim_tanz: bisher bei 110–124 je Minute 60 ms Versatz, weil 491 statt 484 ms Abstand das Falten über 8 s verschmiert.
         Lf = float(L)
         if 0 < i < len(ac) - 1:
             y0, y1, y2 = ac[i - 1], ac[i], ac[i + 1]
@@ -626,7 +618,7 @@ class Musik:
 
     def leiser_kurz(self, s=5.0, faktor=0.25):
         """Für s Sekunden leiser (Vorgabe: ein Viertel): Momo glaubt, seinen Namen gehört zu haben, und lauscht. Die Musik
-        die Musik 8 s weg). Erst wenn wirklich jemand etwas von ihm will, wird sie mit pause() still.
+        läuft dabei weiter. Erst wenn wirklich jemand etwas von ihm will, wird sie mit pause() still.
         faktor: wie leise."""
         self.leise_faktor = float(min(1.0, max(0.0, faktor)))
         self.leise_bis = max(getattr(self, "leise_bis", 0.0), time.monotonic() + s)
@@ -700,6 +692,7 @@ class Musik:
                     except queue.Full: pass
                 if not b: return
         threading.Thread(target=lesen, daemon=True).start()
+        # Wächter: kommt nach WARTEN_S kein Ton, ist Schluss
         t_los, stumm_zu_lang = time.monotonic(), [False]
         def waechter():
             while not aus.is_set() and geschrieben == 0:
@@ -714,6 +707,7 @@ class Musik:
         def zu():
             nonlocal ap, hat
             if ap is not None:
+                # Erst die Leitung schließen, dann beenden, zur Not hart.
                 try: ap.stdin.close()
                 except Exception: pass
                 try: ap.terminate(); ap.wait(timeout=1)

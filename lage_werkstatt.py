@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """lage_werkstatt.py – Ablauf hinter der Dashboard-Seite „Lagesensor“ (lage_seite.py).
 
-kalibriert und seine Einbaulage geprüft, wie die Servos unter „Gelenke einrichten“. Weg: Jetson → UART → Rückenmark
-(`{"t":"werkstatt","op":"lage…"}`, Rückenmark 1.3.0).
-
 Zwei Arten:
   anschauen  nur lesen (5 Hz). Schickt keinen Fahrbefehl, ändert nichts an den Servos; geht auch, wenn Momo steht.
   einrichten schickt alle 0,3 s `torque_off`: alle Servos stromlos, damit Momo von Hand gedreht und gekippt werden kann und
@@ -13,8 +10,7 @@ Kalibrierung wie Open_Duck_Mini_Runtime `scripts/calibrate_imu.py`: drehen, bis 
 dann schreibt der Pi `imu_calib_data.pkl`. Eine Kopie liegt auf dem Jetson (/opt/momo/momo_lage_kalibrierung.json) und lässt
 sich zurückspielen (neue SD-Karte im Pi, Rückenmark neu eingerichtet).
 
-Einbaulage: Momo aufrecht, auf dem Bauch, auf dem Rücken, auf der linken und auf der rechten Seite (hinlegen, freihändig gehalten
-wackelt er zu sehr). Aus der gemessenen Schwerkraft folgt, wie
+Einbaulage: Momo aufrecht, auf dem Bauch, auf dem Rücken, auf der linken und auf der rechten Seite. Aus der gemessenen Schwerkraft folgt, wie
 die Chip-Achsen zu Momos Achsen liegen (x vorn, y links, z oben, aufrecht Beschleunigung ≈ (0, 0, +9,8) wie die Policy sie
 erwartet). Stimmt sie nicht, schlägt die Seite die richtige vor; übernommen wird sie nur auf Knopfdruck.
 """
@@ -345,6 +341,7 @@ class LageWerkstatt:
         if v["stimmt"]: return {"ok": True, "hinweis": "Die Einbaulage stimmt schon, nichts zu ändern."}
         a, f = self._befehl({"t": "werkstatt", "op": "lage_achsen", "achsen": v["achsen"]})
         if f: return {"ok": False, "fehler": f}
+        # Die fünf Messungen gelten weiter, nur in den neuen Achsen.
         with self.sperre:
             for s in SCHRITTE: self.messung[s].update(acc=umrechnen(self.messung[s]["acc"], self.messung[s]["achsen"], v["achsen"]), achsen=list(v["achsen"]))
             self._auswerten()

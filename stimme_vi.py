@@ -22,10 +22,9 @@ ORDNER = os.environ.get("MOMO_VI_ORDNER", "/opt/momo/modelle/vi")
 STIMME_NAME = "Momo"
 REF_SATZ = "Ich bin Momo, ein kleiner Roboter aus Magdeburg. Ich lerne gern neue Menschen kennen."   # ≈ 6 s Vorlage
 PAUSE_ENDE = 600                    # s ohne Vietnamesisch, dann Prozess beenden (Speicher frei) – nur, wenn nicht vorgeladen (FEST)
-# Immer mit dabei (so war es am
-# 14.11. schon gewünscht: Deutsch, Englisch, Vietnamesisch „ohne dass der Nutzer etwas merkt“). Beim Start, nach Gehirn, Whisper und
+# Immer mit dabei. Beim Start, nach Gehirn, Whisper und
 # dem Auslagern, wird die Stimme geladen und bleibt geladen, wenn danach genug frei bleibt. Am Gerät waren nach dem Laden 4076–4189 MB
-# frei (Protokolle 24./25.11.). Den Prozess lagert momo-auslagern mit aus (gleiche cgroup), der erste Satz holt ihn zurück.
+# frei. Den Prozess lagert momo-auslagern mit aus (gleiche cgroup), der erste Satz holt ihn zurück.
 FEST = os.environ.get("MOMO_VI_FEST", "1") == "1"                 # MOMO_VI_FEST=0: wie bisher erst beim ersten vietnamesischen Satz
 FEST_MB = int(os.environ.get("MOMO_VI_FEST_MB", "1100"))           # Bedarf des Sprach-Prozesses (Container 1,1 GB; Jetson MESSEN)
 FEST_REST_MB = int(os.environ.get("MOMO_VI_REST_MB", "900"))       # so viel muss danach frei bleiben (wie stimme.FEST_MIN_FREI; MESSEN)
@@ -61,6 +60,8 @@ def _prozess():
     praezision = os.environ.get("MOMO_VI_PRAEZISION", "int8")
     faeden = int(os.environ.get("MOMO_VI_FAEDEN", "4"))
     t = time.monotonic()
+    # Die Modelle als echte Dateien in einen eigenen Ordner legen und von dort laden. Aus dem Hugging-Face-Zwischenspeicher
+    # (Verknüpfungen) verweigert ONNX Runtime ab 1.29 die Gewichte-Datei.
     from pathlib import Path
     from huggingface_hub import snapshot_download
     unter = {"int8": "onnx_int8", "fp32": "onnx_update"}.get(praezision, "onnx_int8")
@@ -165,6 +166,7 @@ class Vietnamesisch:
 
     def einrichten(self):
         """Einmalig nach der Installation, im Hintergrund: Modelle laden (≈ 270 MB aus dem Netz) und Momos Stimme anlegen,
+        damit der erste vietnamesische Satz nicht darauf warten muss. Danach wird
         der Prozess wieder beendet; geladen wird erst, wenn jemand Vietnamesisch spricht."""
         if not self.verfuegbar() or os.path.exists(os.path.join(ORDNER, f"angelegt_{self.kennung}.txt")): return
         with self.l:

@@ -2,17 +2,6 @@
 """gestik_anschluss.py – hängt den Gesten-Dirigenten (gesten_dirigent.py) in Momos Gehirn ein: gespraech.py, Dashboard
 (momo_blick.py, Seite /gesten) und Controller (Belegung „gestik“).
 
-. Alle vier Auslöser
-(Sprache, Dashboard, Controller, Gehirn) gehen durch Dirigent.befehl() und damit durch dieselben Prüfungen (Not-Aus, Schlaf,
-Arme eingerichtet, Arm-Gesten nur im Stand, beim Gehen nur Kopf). Hier steht nur die Verdrahtung, damit gespraech.py (11 000 Zeilen)
-an wenigen Stellen je eine Zeile bekommt:
-  Körper.__init__          koerper.arme = gestik_anschluss.arme_finden(ausser=(Antennen-Port, Hals-Port))
-  Start (nach dem Hals)    gestik_anschluss.einrichten(koerper, wach=…, ereignis=E, werkzeuge_fern=WERKZEUGE_FERN, controller=…, blick=…)
-  _hoere                   if gestik_anschluss.sprache(self, text, t_ende): return
-  werkzeug("geste")        return gestik_anschluss.gehirn(self, args)
-  _auftakt                 gestik_anschluss.auftakt(self) (Geste des Gehirns startet mit dem ersten Ton)
-  einschlafen/aus_haltung  gestik_anschluss.stopp() / gestik_anschluss.aus()
-
 Am echten Momo bewegt sich dadurch erst etwas, wenn Kopf bzw. Arme im Dashboard angelernt sind (momo_gelenke.json): Arme ohne
 Einrichtung bleiben stromlos, eingeschaltete Arme halten beim Start nur ihre gelesene Stellung (kein Sprung, keine eigene Bewegung).
 """
@@ -225,7 +214,6 @@ def gehirn(momo, args):
     if not ok:
         _ereignis("werkzeug", f"Geste {name} (Gehirn): {grund}")
         print(f"  Geste {name} (Gehirn) nicht gemacht: {grund}", flush=True)
-        # am Gerät: „Hebe deinen rechten Arm“ → Geste abgelehnt, Momo sagte trotzdem „Ich hebe ihn jetzt“. Darum deutlich:
         return f"NICHT gemacht: {grund}. Sag ehrlich, dass du es gerade nicht machst und warum. Behaupte nie, du tust es."
     _ereignis("werkzeug", f"Geste {name} (Gehirn)")
     spricht = getattr(momo, "in_antwort", False) and getattr(momo, "stimme", None) is not None

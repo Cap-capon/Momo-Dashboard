@@ -1,6 +1,6 @@
 # Inbetriebnahme: ein Skript je Modul
 
-Stand 31.10.2026. Jedes Skript beantwortet eine Frage: „Ist das Modul so angeschlossen wie im Kabelplan, und antwortet es?“
+Jedes Skript beantwortet eine Frage: „Ist das Modul so angeschlossen wie im Kabelplan, und antwortet es?“
 Pins und Kartennummern (S = Strom, D = Daten) stehen im Kopf jedes Skripts und im Doc „Momo – Kabel- und Anschlussplan“.
 Kein Framework, keine Abhängigkeit zur späteren Robotersoftware.
 

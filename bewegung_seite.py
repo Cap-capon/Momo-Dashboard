@@ -5,8 +5,7 @@ Ablauf in bewegung_werkstatt.py. Jeder Wert zeigt, was gilt, was die Vorgabe ist
 `robotctl configure`); ein Klick setzt ihn zurück. Gespeichert wird alles auf einmal, danach startet das Rückenmark neu
 (nur stromlos). Technik steht unter „Für Fortgeschrittene“.
 
-Bedient wird Momo nur in der Karte „Momo steuern“ („die komplette Settings oben macht keinen Sinn, die Buttons
-drunter aktivieren das auch, hier muss aufgeräumt werden“): ein Zustand, Schalter, die sofort gelten, eine Reihe Knöpfe, und nur
+Bedient wird Momo nur in der Karte „Momo steuern“: ein Zustand, Schalter, die sofort gelten, eine Reihe Knöpfe, und nur
 das, was gerade fehlt. Die Schutzschalter stehen darum nicht noch einmal unter „Sicherheit“.
 
 Eingebunden in momo_blick.py: Seite /bewegung, Daten /bewegung.json, Aktionen POST /bewegung/<aktion> (JSON), nur nach Anmeldung.

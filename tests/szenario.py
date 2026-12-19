@@ -178,12 +178,12 @@ def ablauf():
         W(lambda: steuer.finde("spricht", "Wer bist du"), 20); time.sleep(1.5)
         phase("gesicht flackert"); steuer.BILD["art"] = "leer"; time.sleep(2.5)     # Kopf gedreht: Gesicht kurz weg
         steuer.BILD["art"] = "fremd"; time.sleep(4.5)
-        phase("kennenlernen"); sage("Momo, ich bin Steffen."); sage("Nein.")
+        phase("kennenlernen"); sage("Momo, ich bin Tom."); sage("Nein.")
         n_nein = sqlite3.connect(gespraech.DB).execute("SELECT COUNT(*) FROM personen").fetchone()[0]
         steuer.log("DB nach Nein", n_nein)
-        sage("Ich heiße Steffen."); sage("Ja, gerne.")
+        sage("Ich heiße Tom."); sage("Ja, gerne.")
         phase("geht weg, schläft"); steuer.BILD["art"] = "leer"; W(zustand("schlaeft"), 25); time.sleep(1.5)
-        phase("steffen weckt"); steuer.BILD["art"] = "steffen2"
+        phase("tom weckt"); steuer.BILD["art"] = "tom2"
         W(lambda: steuer.finde("spricht", "geweckt"), 25)
         W(lambda: steuer.finde("display", "say_end", ab=steuer.finde("spricht", "geweckt")[0][0]), 5); time.sleep(1.0)
         phase("streicheln"); steuer.SERIELL_EIN.put('{"t":"touch","zone":"face","gesture":"stroke","dir":"right"}'); time.sleep(2.5)

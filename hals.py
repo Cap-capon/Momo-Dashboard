@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """hals.py – Hals und Kopf am Jetson: der Kopf folgt mit der Kamera dem Menschen.
 
-Hals und Kopf (STS3215, IDs 30–33) hängen an einem eigenen
-Bus-Adapter mit USB am Jetson, „kopf muss ja mit kamera personen folgen, macht also nur sinn wenn das am jetson passiert“.
-Das Rückenmark (1.2.0, hals_am_jetson) stellt nur die Beine.
-
 Winkel sind Gelenkgrad wie gelenke.py und gesten.py: 0 = Bauplan-Nullhaltung; nicken + = nach oben, gieren + = nach links
 (von Momo aus). Servo = 2048 + richtung · (Gelenk + Versatz) · 4096/360 (gelenke.servo_aus_gelenk).
 Ist Hals/Kopf in /opt/momo/momo_gelenke.json eingerichtet (Richtung, Nullstellung, Grenzen), gelten diese Werte. Sonst
@@ -21,22 +17,12 @@ Verhalten: „es muss immer so aussehen, als würde er die person ansehen mit de
   - Steht die Person seitlich hinter der Kopfgrenze oder hinter ihm: „muss er sich mit den Füßen drehen“. Der Kopf bleibt
     an der Grenze und `drehen_noetig()` sagt, wie weit der Körper sich drehen müsste. Drehen auf der Stelle braucht das
     Rückenmark mit Laufen; solange Laufen aus ist, dreht nur der Kopf. Wer ganz hinter ihm steht, ist nicht im Bild: die
-    Richtung aus dem Ton gibt es noch nicht (richtung.py liefert am ReSpeaker Lite keine).
+    Richtung aus dem Ton gibt es noch nicht.
   - Nach oben geht es höchstens so weit, wie gesten.regelverstoesse erlaubt: Hals + Kopf nicken zusammen bis +20°.
-  - Umschauen („er muss halt immer sehen wo er ist, da er noch keine anderen Sensoren hat und das auch
-    menschlicher wirkt“): Ist UMSCHAUEN_NACH lang niemand zu sehen, schaut er sich ab und zu um – ein Blick zur Seite, mal
+  - Umschauen: Ist UMSCHAUEN_NACH lang niemand zu sehen, schaut er sich ab und zu um – ein Blick zur Seite, mal
     etwas nach unten (Boden), mal etwas nach oben, hält kurz, dann der nächste oder zurück. Taucht ein Gesicht auf, folgt er
     sofort. Beim Laufen schaut er geradeaus und etwas nach unten (LAUF_NICK), damit er sieht, wohin er tritt. Im Schlaf
     (folgen_an() falsch) steht der Kopf gerade und still.
-
-Aufruf auf dem Jetson (Momo vorher anhalten: sudo systemctl stop momo):
-  python3 hals.py                 Adapter suchen, Stellung lesen
-  python3 hals.py --mitte         langsam in die Grundhaltung (0/0/0/0)
-  python3 hals.py --wackeln       jedes Gelenk ±5° (Richtung am echten Teil ansehen)
-  python3 hals.py --richtung      jedes Gelenk 12° kippen, du sagst wohin → Drehrichtung je Servo (HALS_DATEI)
-  python3 hals.py --gerade        Kopf mit h/t (höher/tiefer) gerade stellen → Mitte für Kopf nicken (HALS_DATEI)
-: Richtung und Mitte der Kopf-Servos sind ohne Einrichtung unbekannt. Bis die Seite „Gelenke einrichten“
-Hals und Kopf am Jetson einrichtet, gelten Richtung und Mitte aus HALS_DATEI (von --richtung / --gerade geschrieben).
 """
 import argparse, math, os, random, sys, threading, time
 
@@ -52,8 +38,7 @@ AKTIV = None                       # laufende Hals-Steuerung (gelenke_jetson.py)
 AKTIV_PORT = None                  # Port, den die laufende Hals-Steuerung benutzt (vital.py lässt ihn in Ruhe)
 SICHER = 0.5                       # ohne eingerichtete Gelenke nur dieser Anteil des Bauplan-Bereichs (um 0)
 TAKT_HZ = 30.0
-# Langsamer und mit sanftem Anfahren und Bremsen (
-# kaputt“). Vorher 60 °/s ohne Rampe: jeder neue Schritt sprang sofort auf volles Tempo.
+# Langsamer und mit sanftem Anfahren und Bremsen. Vorher 60 °/s ohne Rampe: jeder neue Schritt sprang sofort auf volles Tempo.
 TEMPO_GRAD_S = 30.0                # MESSEN: schnellste Kopfbewegung beim Folgen (vorher 60)
 MITTE_GRAD_S = 15.0                # Tempo beim Fahren in die Grundhaltung (vorher 20)
 IST_LESEN_S = 1.0
@@ -66,7 +51,7 @@ BESCHL_GRAD_S2 = 120.0             # MESSEN: Anfahren/Bremsen; volles Tempo nach
 # Gelenk, Ausschlag (°), Dauer je Mal (s), wie oft. Spitzentempo π·A/T bzw. 2π·A/T bleibt unter TEMPO_GRAD_S. MESSEN
 GESTEN = {"nicken": ("head_pitch", -6.0, 1.0, 2), "schuetteln": ("head_yaw", 6.0, 1.4, 2)}
 KP = 16                            # MESSEN: Kraft der Kopf-Servos (Runtime: kp_kopf 8 im Laufen, Servo ab Werk 32)
-# Kamera Svpro 105° diagonal (Abnahme 04.11.); waagrecht/senkrecht bei 4:3 gerechnet: 2·atan(tan(52,5°)·0,8) bzw. ·0,6. MESSEN
+# Kamera Svpro 105° diagonal; waagrecht/senkrecht bei 4:3 gerechnet: 2·atan(tan(52,5°)·0,8) bzw. ·0,6. MESSEN
 SICHT_X_GRAD, SICHT_Y_GRAD = 92.0, 75.0
 VERSTAERKUNG = 0.6                 # Anteil des Bildfehlers je Schritt (unter 1: kein Überschwingen, auch wenn der Sichtwinkel kleiner ist). MESSEN
 TOTZONE = 0.08                     # Gesicht so weit (Bildanteil) aus der Mitte: nicht nachdrehen
@@ -93,17 +78,23 @@ UMSCHAUEN_HALTEN = (1.2, 2.5)      # s, die er auf eine Stelle schaut
 UMSCHAUEN_GIER = (10.0, 30.0)      # Grad zur Seite (beide Seiten)
 UMSCHAUEN_NICK = (-15.0, 8.0)      # Grad nach unten/oben
 UMSCHAUEN_GRAD_S = 15.0            # ruhiges Tempo beim Umschauen (vorher 25)
+# Verkehrte Richtung selbst merken. Dreht der Kopf zum Gesicht, muss das Gesicht im Bild zur Mitte wandern
+# (je Grad Kopf ≈ 1/Sichtwinkel). Wandert es in LERN_FENSTER Fenstern hintereinander mit mindestens LERN_ANTEIL der
+# erwarteten Strecke nach außen, ist das Vorzeichen falsch: umdrehen, in HALS_DATEI merken. Nur ohne eingerichtete Gelenke.
 RICHTUNG_LERNEN = True
 LERN_GRAD = 4.0                    # Kopfbewegung je Fenster (Summe zwischen ausgewerteten Bildern)
 LERN_ANTEIL = 0.5
 LERN_FENSTER = 1                   # ein falsches Fenster reicht: ein Irrtum zeigt sich sofort wieder und wird zurückgedreht
 LERN_RUHE_GRAD_S = 3.0             # so langsam darf das Gesicht vor der Bewegung (Kopf still) wandern, sonst geht der Mensch gerade
 
+# Kopf beim Gehen und Hals vorn.
+# Beim Gehen werfen nur der Hals (schon bei ±10°) und volles Rollen Momo um; Nicken und Drehen gehen voll. Im Stand gelten die vollen
+# Grenzen, nur der Hals nach vorn höchstens HALS_VORN_MAX (sonst wandert der Schwerpunkt bis 2,4 cm nach vorn und er kippt).
+# Die Klemme sitzt in ziel_setzen(): sie gilt für jedes Ziel, egal ob Folgen, Umschauen, Nicken, Schütteln oder eine Geste der Bibliothek.
 HALS_VORN_MAX = 10.0
 # Hals hinten: „sein Kopf hängt beim Stehen zu weit vorn, weil der so schwer ist“ – „Das untere Servo
-# sollte immer hinten stehen, so weit wie es geht“ – „Kopf neigen geht auch so, hoch und runter gucken auch“. Der Hals (neck_pitch, plus =
-# Kopf in den Nacken, Notiz 17.12.) steht darum in der Grundhaltung hinten: kalibrierte Obergrenze minus HALS_HINTEN_ABSTAND, höchstens
-# HALS_HINTEN_MAX (Messung 17.12.: 20° harte Grenze, 25° kippt ihn rückwärts; genauen Wert gibt der).
+# sollte immer hinten stehen, so weit wie es geht“ – „Kopf neigen geht auch so, hoch und runter gucken auch“. Der Hals steht darum in der Grundhaltung hinten: kalibrierte Obergrenze minus HALS_HINTEN_ABSTAND, höchstens
+# HALS_HINTEN_MAX.
 # Nicken gleicht aus (nick − hals), damit er geradeaus schaut; Gucken, Drehen, Neigen laufen über die Kopfservos.
 # VOR DEM ERSTEN EINSATZ am Gerät prüfen: Hals plus muss den Kopf nach HINTEN nehmen (python3 hals.py --richtung).
 HALS_HINTEN = True
@@ -172,7 +163,7 @@ def _ablauf_stellung(geste_, t):
 
 def port_finden(ausser=None, runden=3, pause=1.0):
     """Bus-Adapter mit Hals und Kopf: auf jedem Adapter 1a86:55d3 nachfragen (ping, bewegt nichts), wo 30–33 antworten.
-    Antennen-Suche, und das war der Hals-Adapter → „kein Bus-Adapter mit den IDs 30–33“). Fehler je Adapter werden übersprungen,
+    ausser: ein Port, der sicher nicht der Hals ist. Fehler je Adapter werden übersprungen,
     die Suche läuft mehrere Runden (beim Start fragen auch die Antennen ihre Adapter ab)."""
     from serial.tools import list_ports
     from feetech import Bus
@@ -213,6 +204,8 @@ class Hals:
             self.grenzen = {n: (lo * SICHER, hi * SICHER) for n, (lo, hi) in G.grenzen_grad(None, list(G.HALS)).items()}
             print(f"  Hals: Gelenke nicht eingerichtet ({fehler[0]}) → nur {int(SICHER * 100)} % des Bereichs"
                   + (f"; Richtung/Mitte aus {hals_datei}" if self.daten else "; Richtung unbekannt (python3 hals.py --richtung)"), flush=True)
+        # Hals hinten nur, wenn der Hals selbst eingerichtet ist (Richtung, Null, Grenzen geprüft und Anschläge gemessen). Sonst ist 0° am
+        # Gerät vermutlich die Stellung „hängt vorn“ und plus vielleicht gar nicht hinten: dann wie bisher.
         g_ = ((self.daten or {}).get("gelenke") or {}).get("neck_pitch") or {}
         a_ = g_.get("anschlag_grad")
         self.hals_hinten_ok = bool(HALS_HINTEN and not G.pruefen(self.daten, ["neck_pitch"]) and isinstance(a_, list) and len(a_) == 2
@@ -336,8 +329,7 @@ class Hals:
         return hinten
 
     def lauf_nick(self):
-        """Nicken beim Gehen relativ zur Grundhaltung. Mit LAUF_HALS_HINTEN dieselbe Haltung wie im Stand (Hals hinten, Nicken
-        = −Hals, geradeaus), 19:37: Gehen und Balancieren mit Hals +15°/Nicken −15°."""
+        """Nicken beim Gehen relativ zur Grundhaltung."""
         return 0.0 if LAUF_HALS_HINTEN else LAUF_NICK
 
     def _mitte(self, nick=0.0, gier=0.0, roll=0.0, hals=0.0):
@@ -449,8 +441,7 @@ class Hals:
         return UMSCHAUEN_GRAD_S
 
     def geste(self, art):
-        """„nicken“ (Ja) oder „schuetteln“ (Nein), je zweimal klein und ruhig. Auch beim Gehen (Kopf-Gesten beim
-        Laufen ja). → True, wenn sie startet."""
+        """„nicken“ (Ja) oder „schuetteln“ (Nein), je zweimal klein und ruhig. Auch beim Gehen. → True, wenn sie startet."""
         if art not in GESTEN or not self.da or not self.an or self.geste_l is not None or self.ablauf is not None: return False
         self.geste_l = (art, self.uhr(), tuple(self.ziel))
         return True
@@ -531,8 +522,7 @@ class Hals:
         return self.uhr() - self.bewegt_t < 0.4
 
     def echt_lesen(self, jetzt=None):
-        """Echte Stellung der Servos lesen (nur zum Anzeigen und Melden, das Soll bleibt). Kopf ging beim
-        Balancieren nicht nach oben, das Ist war unsichtbar (gelesen wurde nur beim Einschalten). → dict oder None."""
+        """Echte Stellung der Servos lesen (nur zum Anzeigen und Melden, das Soll bleibt)."""
         jetzt = self.uhr() if jetzt is None else jetzt
         try: e = self._lesen()
         except Exception as x: e = None; print("  Hals: Ist lesen:", repr(x)[:80], flush=True)
@@ -558,7 +548,7 @@ class Hals:
         return {n: math.radians(self.ist[n]) for n in G.HALS}
 
     def meldung(self):
-        """Kopf-Meldung ans Rückenmark (rad): Hals hinten als Null (Lauf-Policy knie31l). h = max(0, Hals);
+        """Kopf-Meldung ans Rückenmark (rad): Hals hinten als Null. h = max(0, Hals);
         gemeldet Hals − h und Nicken + h, Drehen und Rollen unverändert. Steht der Hals hinten und der Kopf schaut geradeaus, meldet er 0/0.
         Servos und Grenzen rechnen weiter mit den echten Winkeln (stellung)."""
         h = max(0.0, self.ist["neck_pitch"])

@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
 """takt_messen.py – misst am Jetson je GPU-Takt, wie lange das Hören (Whisper) dauert und was es kostet (Watt, Wärme, Lüfterstufe).
 
-. Im 25-W-Modus begrenzt die GPU-Grenze das Hören: 408 MHz → 3,1 s je Satz,
-816 MHz → 1,6–2,1 s (gemessen im Gespräch), dafür mehr Watt und Wärme, der Lüfter dreht höher. Dieses Skript geht die Takte der
-Hardware von unten nach oben durch, lässt je Takt denselben Satz mehrmals von Whisper schreiben und liest dabei Leistung, wärmste
-Stelle und Lüfterstufe. Am Ende stellt es den eingestellten Takt wieder her (/opt/momo/takt_setzen.sh).
-
 Aufruf (Momo läuft weiter, bitte in der Zeit nicht mit ihm reden; fragt nach dem sudo-Passwort):
     ssh -t momo@<jetson> "sudo python3 ~/inbetriebnahme/takt_messen.py"
 Wahl:  --laeufe 6 (Sätze je Takt)   --ab 408 --bis 1173 (MHz)   --ruhe 6 (s Pause vor jedem Takt)

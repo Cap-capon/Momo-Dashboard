@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """weckwort.py – hört im Tonsignal direkt auf „Momo“, ohne die Spracherkennung.
 
+Warum: Whisper schreibt kurze Rufe falsch und verwirft sie; neben dem Fernseher
 kommt „Momo“ fast nie an. Dieser Erkenner kennt nur ein Wort und läuft dauernd mit.
 
 Aufbau (wie openWakeWord, Apache 2.0): Ton 16 kHz → Mel-Spektrum (melspectrogram.onnx) → Sprach-Merkmale

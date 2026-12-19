@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""wiki.py – Momos Gedächtnis als kleines Wiki auf der NVMe (, „wie ein kleines Wiki, was er so
-gelernt hat, hier ist die NVMe der richtige Ansatz“).
+"""wiki.py – Momos Gedächtnis als kleines Wiki auf der NVMe.
 
 Eine SQLite-Datei (dieselbe wie Gesichter und Stimmen: /opt/momo/gedaechtnis/momo.db), WAL-Modus, Volltextsuche FTS5.
 Im Arbeitsspeicher liegt davon nichts: je Antwort werden die passenden Einträge gesucht (höchstens 5) und dem Gehirn
@@ -213,7 +212,7 @@ class Wiki:
 
     def gespraech_verwerfen(self, eids):
         """Die Zusammenfassung der Gespräche leeren, aus denen die Einträge eids stammen: Wer etwas daraus vergessen lässt („Momo, vergiss,
-        """
+        dass …“), an dessen Gespräch knüpft Momo bei der nächsten Begrüßung nicht mehr an. Die Einträge selbst bleiben, wie zuruecknehmen() sie lässt. → Zahl der Gespräche."""
         eids = [int(e) for e in eids]
         if not eids: return 0
         with self.l:
@@ -293,8 +292,7 @@ class Wiki:
         return raus
 
     def gesehen(self, thema, text, art="ding"):
-        """Etwas, das Momo nur gesehen hat (Kamera, Bild-Gehirn), gilt erst beim zweiten Mal („er sieht
-        Sachen, die nicht da sind“). Erstes Mal: Eintrag mit sicher 0,4 (unbestätigt, wird nirgends benutzt). Wird dasselbe
+        """Etwas, das Momo nur gesehen hat (Kamera, Bild-Gehirn), gilt erst beim zweiten Mal. Erstes Mal: Eintrag mit sicher 0,4 (unbestätigt, wird nirgends benutzt). Wird dasselbe
         Thema bei einem späteren Blick wieder gesehen: sicher 0,8. → "neu", "bestaetigt" oder "bekannt"."""
         if self.gast: return "bekannt"
         with self.l:
@@ -308,7 +306,7 @@ class Wiki:
             return "bekannt"
 
     def zweifelhaft_machen(self, muster="% gesehen. %"):
-        """Einmalig: was das Bild-Gehirn vor dem nach einem einzigen Blick abgelegt hat, gilt als unbestätigt."""
+        """Einmalig: was das Bild-Gehirn vor dem Update nach einem einzigen Blick abgelegt hat, gilt als unbestätigt."""
         with self.l:
             if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='gesehen_geprueft'").fetchone(): return 0
             n = self.db.execute("UPDATE eintraege SET sicher=0.4 WHERE art='ding' AND n_bestaetigt<=1 AND text LIKE ?", (muster,)).rowcount
@@ -324,7 +322,7 @@ class Wiki:
     def etwas_neues(self, personen=()):
         """Für Momos eigene Bemerkungen: der Eintrag, den er am seltensten benutzt hat (über die Anwesenden, sonst über
         Dinge, Orte, Wissen). So erzählt er nicht immer dasselbe. → Eintrag oder None.
-        am zwölften November zweitausendsechsundzwanzig zum ersten Mal gesehen. Was ist denn das für eine Fernbedienung?“)."""
+        Nicht: bloße Sichtungen der Kamera und Mitgehörtes aus dem Fernsehen."""
         personen = [p for p in personen if p and p != "?"]
         with self.l:
             z = None
@@ -366,13 +364,10 @@ class Wiki:
 
     def fuer_prompt(self, frage="", personen=(), nur_treffer=False, n=None):
         """Kurzer Text für die Lage-Zeile des Gehirns, „“ wenn nichts passt. nur_treffer: nur Einträge, die zur Frage
-        namens Bumu“ in jeder Lage, und Momo kam in jeder Antwort darauf zurück."""
+        passen (höchstens 3), nichts „Neuestes über die Anwesenden“."""
         if self.gast: return ""
         z = self.suchen(frage, personen, n=3 if nur_treffer else (n or MAX_PROMPT), nur_treffer=nur_treffer)
         if nur_treffer:
-            # Auf „Ja, natürlich, die sind Arbeit. …“ kam „Tom meint, ich sei dumm – … arbeiten muss“:
-            # ein einzelnes gleiches Wort („Arbeit“) holte einen alten Eintrag in die Lage, Momo sprang ins alte Thema.
-            # Ein Eintrag passt nur, wenn zwei Suchwörter der Frage darin vorkommen (bei einer Frage mit „?“ reicht eines).
             w = _woerter(frage); noetig = 1 if "?" in (frage or "") else 2
             def passt(e):
                 t = unicodedata.normalize("NFC", f"{e['thema']} {e['text']}").lower()
@@ -419,8 +414,7 @@ class Wiki:
         return z
 
     def steckbriefe(self, gesichter=(), stimmen=(), n=6):
-        """Wen Momo kennt, je Mensch oder Tier ein Steckbrief für die Gedächtnis-Seite („man sieht
-        nicht die Menschen oder Tiere, die er kennt, und was er über diese weiß“).
+        """Wen Momo kennt, je Mensch oder Tier ein Steckbrief für die Gedächtnis-Seite.
         → [{"name", "art": "Mensch"|"Tier", "tierart"?, "gesicht", "stimme", "n", "erzaehlt", "seit", "zuletzt", "gespraech"?,
             "wichtig": [{"id", "thema", "text", "n"}]}], wer am meisten Einträge hat zuerst.
         Wichtig = am häufigsten bestätigt, dann am sichersten, dann am neuesten; je Thema nur ein Eintrag."""

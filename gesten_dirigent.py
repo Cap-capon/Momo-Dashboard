@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 """gesten_dirigent.py – eine Stelle für alle Gesten: Kopf, Arme, Antennen und Display zusammen, egal wer sie auslöst.
-
-Plan:  Auslöser: Sprache („nick mal“, „wink mal“, „gib mir die Hand“ …),
-Dashboard (Knopf), Controller (Taste mit Belegung „gestik“) und das Gehirn selbst (Werkzeug „geste“). Alle gehen durch befehl()
-und dieselben Prüfungen:
   1. Not-Aus oder Sturz (Zustand des Rückenmarks) → nichts.
   2. Momo schläft → nur Sprache/Dashboard/Controller wecken nichts hier; das Gehirn darf im Schlaf keine Gesten auslösen.
   3. Geste mit Armen, aber Arme nicht eingerichtet/eingeschaltet → Arm-Gesten gehen nicht (Kopf-/Antennen-Gesten schon).
@@ -11,8 +7,7 @@ und dieselben Prüfungen:
      wird er getragen (torque_off) oder fehlt der Zustand, bleiben die Arme in Ruhe; Werkstatt: MOMO_ARME_OHNE_RUECKENMARK=1.
   4. Beim Gehen: nur Gesten mit beim_gehen (Kopf-Gesten; Winken mit einem Arm erst, wenn WINKEN_BEIM_GEHEN freigegeben ist).
      Alles andere: Menschen-Befehle (Sprache, Dashboard, Controller) lassen Momo erst anhalten (anhalten()) und warten, bis er
-     steht; das Gehirn bekommt „erst anhalten“ zurück und hält ihn nicht selbst an (Aufstehen, Hinsetzen und
-     Losgehen nur auf Auslöser; im Stand darf er Kopf und Arme selbst bewegen).
+     steht; das Gehirn bekommt „erst anhalten“ zurück und hält ihn nicht selbst an.
   5. Läuft schon eine Geste: Menschen-Befehle brechen sie sanft ab (Rampe) und starten die neue; das Gehirn wartet nicht und
      bekommt „beschäftigt“ zurück.
 Die Bewegung selbst und jede Grenze machen hals.py, arme.py und antennen.py (vier Schranken: gesten_echt-Prüfung, Begrenzen in
@@ -20,6 +15,7 @@ hals/arme/antennen, EEPROM im Servo). Hier wird nur entschieden und gleichzeitig
 
 Die Gesten kommen aus gesten_echt.json (umgerechnet aus gesten.py, siehe gesten_echt.py): Kopf höchstens 30 °/s, Beine nie.
 
+Tanzen: tanzen() spielt einen im Takt gestreckten Tanz-Abschnitt (gestik_anschluss.tanz_figur) mit denselben Prüfungen.
 Ein laufender Tanz-Abschnitt wird vom nächsten abgelöst; eine andere Geste unterbricht ein Tanz nie (Gehirn: „beschäftigt“). Beim
 Gehen hält ein Tanz Momo nie an, dann tanzt nur der Kopf.
 """
@@ -29,15 +25,13 @@ import gesten_echt
 
 QUELLEN = ("sprache", "dashboard", "controller", "gehirn")
 MENSCH = ("sprache", "dashboard", "controller")
-# Winken mit einem Arm beim Gehen. Training geprüft 07.12. (Runde 14,
-# 0 von 14 Läufen gestürzt); die Prüfung im Studio beim Gehen steht noch aus → bis dahin aus.
+# Winken mit einem Arm beim Gehen.
 WINKEN_BEIM_GEHEN = False
 ANHALTEN_WARTEN_S = 3.0            # so lange warten Menschen-Befehle, bis Momo nach anhalten() steht
 FRISCH_S = 1.0                     # eigener Laufbefehl so lange gültig (falls der Zustand des Rückenmarks fehlt)
 # Werkstatt (Momo im Ständer, ohne Rückenmark): Arm-Gesten auch ohne Zustand des Rückenmarks. Im Betrieb nie setzen.
 ARME_OHNE_RUECKENMARK = os.environ.get("MOMO_ARME_OHNE_RUECKENMARK", "0") == "1"
-# Schalter „Im Ständer“ (
-# müssen einen Neustart überleben“): hängt Momo im Ständer, dürfen Arme auch bei stromlosen Beinen. Gespeichert in einstellungen.json
+# Schalter „Im Ständer“: hängt Momo im Ständer, dürfen Arme auch bei stromlosen Beinen. Gespeichert in einstellungen.json
 # („im_staender“), gestik_anschluss setzt ihn beim Start und bei jeder Änderung. Not-Aus und Sturz sperren weiter.
 IM_STAENDER = [False]
 STEHT_FRISCH_S = 0.5               # „stand“ gilt nur so lange (Zustand kommt 20-mal je Sekunde); danach keine Arm-Gesten
@@ -45,6 +39,10 @@ WALK_VERGESSEN_S = 10.0            # so lange gilt ein zuletzt gemeldetes „wal
 TANZ_RUHE_S = 120.0                # nach „hör auf“/Ruhe von einem Menschen tanzt er so lange nicht von selbst weiter
 SPRACHE_MAX_WOERTER = 8            # längere Sätze sind Gespräch, keine Bitte um eine Geste (das Gehirn entscheidet dann selbst)
 
+# Sprachbefehle → Geste (Deutsch und Englisch; das Gehirn kann mehr, das hier ist der schnelle Weg ohne Rechnen).
+# Jedes Muster muss den GANZEN bereinigten Satz treffen (Anrede, „bitte“, Satzzeichen weg): nur Befehle wie „wink mal“,
+# „gib mir die Hand“, „nick mal“. Aussagen („Ich winke“, „Die Kinder winken“), Verneinungen („nicht winken“), Fragen und Sätze
+# mit mehr als einem Teil („Gute Nacht, wink mal“, „wink und stell einen Timer“) lösen nichts aus.
 _F = r"(?:\s+(?:mal|bitte|doch|einmal|jetzt|schnell|kurz|nochmal|please|now))*"
 SPRACHE = [
     (r"(stopp?|halt|hör auf|hoer auf|aufhören|aufhoeren|lass das|lass es|genug)(\s+(zu\s+)?(winken|nicken|wackeln|tanzen|damit|jetzt))?|stop( (waving|dancing|it|that))?", "Ruhe"),
@@ -52,7 +50,6 @@ SPRACHE = [
     (rf"(sag|sage){_F}\s+(hallo|hi|servus|moin)(\s+zu\s+\w+)?|begrü(ß|ss)e?(\s+\w+){{1,2}}|say (hello|hi)( to \w+)?", "Hallo"),
     (rf"(wink|winke){_F}\s+(mit\s+)?(links|der linken( hand)?|dem linken arm){_F}|wave( with your)? left( hand)?", "Winken links"),
     (r"(wink|winke)(?:\s+(?:mal|bitte|doch|einmal|jetzt|schnell|kurz|nochmal|uns|mir|zu|zum abschied|zurück|mit rechts|mit der rechten hand|mit der rechten))*|winken|wave( (to|at) (me|us)| hello| goodbye| back)?", "Winken rechts"),
-    # am Gerät: „Beide Arme hoch“ und „Kannst du bitte beide Arme heben“ trafen nicht (beide, Wortstellung, Whisper „Armen“)
     (rf"((beide|deine|die)\s+)?(arme|armen|hände|haende)\s+(hoch|rauf|nach oben|heben|hochheben){_F}|(heb|hebe){_F}\s+(die\s+|deine\s+)?(beide\s+)?(arme|armen|hände|haende)(\s+(hoch|an))?|(hands|arms) up", "Arme hoch"),
     (rf"((beide|deine|die|den|deinen)\s+)?((rechte|linke)\w*\s+)?(arm|arme|armen|hände|haende)\s+(runter|herunter|nach unten|senken|sinken lassen|runter nehmen|runternehmen){_F}|(senk|senke|nimm){_F}\s+(die\s+|deine\s+|den\s+|deinen\s+)?(beide\s+)?((rechte|linke)\w*\s+)?(arm|arme|armen|hände|haende)(\s+(runter|herunter))?|lass{_F}\s+(die\s+|deine\s+)?(arme|armen)\s+(sinken|hängen|haengen|runter)|(hands|arms) down", "Ruhe"),
     (rf"(schüttel|schüttle|schuettel|schuettle){_F}\s+(den|deinen)\s+kopf|kopf\s+(schütteln|schuetteln)|shake your head", "Ablehnen"),
@@ -318,7 +315,7 @@ class Dirigent:
         return True, name
 
     def bewegung(self, g, quelle="gehirn"):
-        """Einzelne Gelenke: dieselben Prüfungen wie befehl mit der Geste g selbst.
+        """Einzelne Gelenke: dieselben Prüfungen wie befehl() mit der Geste g selbst.
         Beim Gehen: Arme nein (Menschen-Bitte hält vorher an wie bei Gesten), Kopf ja. → (ok, Grund)."""
         name = str(g.get("text") or "Gelenke bewegen")
         ok, grund = self.pruefen(name, quelle, g)

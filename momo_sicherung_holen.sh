@@ -4,9 +4,8 @@
 # Momo sichert einmal am Tag auf dem Jetson (sicherung.py). Dieses Skript kopiert die neueste Sicherung über SSH (Tailscale) nach
 # 10_backups im Projektordner und behält dort die neuesten 14. momo_update.sh ruft es bei jedem Update auf.
 #
-# Ort: (vorher ~/Momo_Sicherungen).
 # Die Sicherung enthält das Gedächtnis (Wissen, Gesichter, Stimmen) und die hinterlegten Zugänge. Der Projektordner wird mit
-# Steffens eigener Koreva Cloud abgeglichen (eigener Server); Ordner 700, Dateien 600.
+# Toms eigener Koreva Cloud abgeglichen; Ordner 700, Dateien 600.
 #
 #   bash momo_sicherung_holen.sh              neueste Sicherung holen
 #   MOMO_SICHERUNG_MAC=/Volumes/Stick/Momo bash momo_sicherung_holen.sh     anderes Ziel

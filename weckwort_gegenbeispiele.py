@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
 """weckwort_gegenbeispiele.py – Gegenbeispiele ohne „Momo“ für das Training der Namens-Erkennung (weckwort_training.py).
 
-Wert 1,00. Hier entstehen die Beispiele, an denen es lernt, was kein Ruf ist:
-  musik(sek, rg)   künstliche Musik: Schlagzeug, Bass, Akkorde, Melodie, 70 bis 175 Schläge je Minute
-  servo(sek, rg)   künstliche Servo-Fahrten: Getriebe-Heulen mit An- und Auslauf, Rattern, Klicks
-Dazu echte Geräusche aus MUSAN, Teil „noise“ (Free Sound, Sound Bible; Creative Commons und gemeinfrei, Snyder/Chen/Povey 2015,
-arXiv 1510.08484), und nur zum Prüfen gesungene Musik aus JamALT (Jamendo, Lizenz je Titel; wird nie zum Lernen benutzt).
-
 Merkmale rechnen (wie im Betrieb: weckwort.Merkmale, dazu die Sprach-Wahrscheinlichkeit aus vad.py):
   python3 weckwort_gegenbeispiele.py <gruppe> <modelle> <ziel> [<quelle>] [<teil> <von>]
   gruppe: musan (quelle = …/musan/noise) | jamalt (quelle = …/jam-alt/subsets) | musik_lern | musik_pruef | servo_lern | servo_pruef

@@ -14,6 +14,7 @@ DATEI="$LOG/momo_$(date +%Y-%m-%d_%H%M).log"
 # Was seit dem letzten Mal passiert ist (auch wenn dieses Fenster zu war): die letzten 6 Stunden vom Jetson holen
 ssh "$JETSON" "journalctl -u momo --since '-6 hours' --no-pager 2>/dev/null | grep -v 'sudo\['" > "$LOG/momo_vorher_$(date +%Y-%m-%d_%H%M).log" 2>/dev/null \
   && echo "=== Protokoll der letzten 6 Stunden gesichert" || echo "=== (Protokoll der letzten Stunden nicht lesbar, weiter)"
+# Dazu, was WLAN und Tailscale in dieser Zeit gemeldet haben: daran lässt sich ablesen, warum Momo nicht erreichbar war. Braucht keine Rechte über die von momo hinaus; fehlt der Zugriff, bleibt die Datei leer.
 ssh "$JETSON" "journalctl -u NetworkManager -u wpa_supplicant -u tailscaled --since '-6 hours' --no-pager 2>/dev/null | tail -n 400" > "$LOG/netz_vorher_$(date +%Y-%m-%d_%H%M).log" 2>/dev/null || true
 # Neueste Sicherung von Momos Gedächtnis auf den Mac holen. Sie liegt in
 # ~/Momo_Sicherungen, nicht im Projektordner, und ist nur für dich lesbar (enthält Gedächtnis und Zugänge).
@@ -33,6 +34,9 @@ else
   echo "=== GLEICH KOMMT DIE PASSWORT-ABFRAGE: bitte das Passwort von momo eingeben, sonst läuft der alte Stand weiter."
   printf '\a'
   ssh -t "$JETSON" "bash ~/inbetriebnahme/dienst_einrichten.sh" | tee "$DATEI"; EINR=${PIPESTATUS[0]}
+  # Firewall bestätigen: über eine NEUE Verbindung. Klappt sie, ist SSH erreichbar (über Tailscale; 22 ist auch im WLAN offen).
+  # Klappt sie nicht, nimmt der Jetson die Firewall nach 5 Minuten von selbst zurück: niemand sperrt sich aus.
+  # ControlMaster aus: sonst liefe die Probe über die alte Verbindung und bewiese nichts.
   if [ "$EINR" != "0" ]; then echo "=== Einrichtung nicht fertig (Rückgabe $EINR): Firewall nicht bestätigt. Ist sie an, geht sie in 5 Minuten von selbst aus." | tee -a "$DATEI"
   elif FW=$(ssh -o ConnectTimeout=15 -o ControlMaster=no -o ControlPath=none "$JETSON" "sudo -n /usr/local/bin/momo-firewall bestaetigen" 2>&1); then echo "$FW" | tee -a "$DATEI"
   else echo "$FW"; echo "=== Firewall nicht bestätigt: sie geht in 5 Minuten von selbst wieder aus. Bitte melden." | tee -a "$DATEI"; fi

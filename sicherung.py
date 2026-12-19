@@ -2,6 +2,7 @@
 """sicherung.py – Sicherungskopie von allem, was Momo gelernt hat.
 
 Anlass: „Sicherheitskopien sollten machbar sein, über Dashboard triggerbar, in den Einstellungen, aber
+auch auf dem Jetson selbst.“ Davor: „immer Gelerntes behalten, extrem wichtig“.
 
 Gesichert wird in eine Datei momo_sicherung_<Datum>_<Uhrzeit>.tar.gz:
   - das Gedächtnis /opt/momo/gedaechtnis/momo.db (Wissen, Gesichter, Stimmen), als sauberer Abzug der laufenden Datenbank,

@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
 """dazwischen.py – merken, dass jemand Momo ins Wort fällt, während er spricht.
 
-„wenn er spricht muss er verstehen was andere sagen, wenn sie ihm ins wort fallen. dann muss er auch das thema
-verstehen und darauf eingehen“. Bis dahin hörte Momo während des Sprechens nur auf seinen Namen (Unterbrechen, weckwort.py).
-
 Hindernis am Gerät: Das Mikrofon hört Momos eigene Stimme mit −12 bis −15 dB (Zeilen „Eigenecho“), ein naher Mensch kommt auf −8 bis −13 dB.
 Die Echo-Unterdrückung des ReSpeaker wirkt nicht (beide Kanäle gleich, „Gleichlauf 1,00“), die eigene in echo.py kam für Musik nie über
 −1 dB (nötig 6 dB). Am Pegel allein ist ein Mensch also nicht von Momo zu unterscheiden.
 
 Weg: Momo weiß, was er gerade abspielt (stimme.py gibt jedes Stück mit seiner Hörbar-Zeit her: gespielt()). Zwei Belege, je 32-ms-Block:
   1. Tonhöhe: Im Mikrofon ist eine stimmhafte Stimme, deren Grundton weder zu Momos eigenem (gespielt, Verzug und Hall berücksichtigt)
+     noch zu dessen Oktave passt.
   2. Pegel in Momos Pausen: Das Mikrofon ist deutlich lauter, als Momos eigener Ton samt Hall es erklärt.
 Ausgelöst wird, wenn einer der Belege in einem kurzen Fenster mehrmals vorkommt. Verzug zwischen Hörbar-Zeit und Mikrofon-Zeit wird aus
 der Hüllkurve geschätzt und über die Antworten gemerkt.
 
+Nachbildung im Container: 12 Sätze in Momos Stimme, MLS-Sprecher (Männer, höher abgespielt für Frauen und
 Kinder), Raumhall 0,25–0,7 s, Verzug 40–250 ms, AGC wie ReSpeaker, Mensch −16 bis −9 dB: Fehlalarm 0 von 108 Antworten, erkannt 109 von 120,
 im Mittel 1,4 s nach dem Sprachbeginn des Menschen (Werte unten; schnellere Einstellungen brachten 5–9 Fehlalarme). Am Gerät nicht gemessen (MESSEN): gespraech.py misst darum zuerst still
 mit (Selbst-Einstellung wie beim Unterbrechen) und schaltet erst ein, wenn Momo dabei nicht grundlos abbrechen würde.
@@ -40,9 +39,6 @@ TON_NOETIG, TON_FENSTER = 4, 10
 # Pegel (Nachbildung: Rest über 12 dB, 6 von 12, Hall 5 dB je Block)
 REST_DB, PEGEL_NOETIG, PEGEL_FENSTER, HALL_DB = 12.0, 6, 12, 5.0
 UEBER_BODEN_DB = 15.0
-# (Protokolle 18./19.12.): Fast alle Fehlalarme kamen über den Pegel, mit „61–115 dB über Momos eigenem Ton“ – in Momos Pausen
-# zwischen zwei Stücken ist sein Ton −120 dB, und Lüfter und Servos (stärkste Frequenz um 3,6 kHz) reichten für den Treffer. Jetzt zählt
-# ein Pegel-Block nur, wenn die Sprach-Erkennung (Silero, wie beim Satz-Erkennen) darin auch Sprache hört. Ohne Modell: wie bisher.
 VAD_PEGEL = 0.5
 LERN = 30                                # Blöcke (1 s) für Verzug und Verstärkung zu Beginn einer Antwort
 VERZUG_MIN, VERZUG_MAX = -3, 15          # Blöcke (−0,1 bis 0,5 s): Weg im Raum, Puffer von arecord, Ungenauigkeit der Hörbar-Zeit

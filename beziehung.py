@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """beziehung.py – Persönlichkeit, die wächst (Soll N-2): Wie gut Momo einen Menschen kennt und was sie zusammen erlebt haben.
 
+Soll: „Vorlieben, Eigenheiten und gemeinsame Erlebnisse je Mensch prägen Ton und Verhalten über
 Wochen (heute: Laune des Tages). Abnahme: Nach zwei Wochen nennt Momo von sich aus etwas Gemeinsames, das stimmt.“
 
 Je Mensch, den Momo beim Namen kennt, hält er fest: seit wann sie sich kennen, an wie vielen Tagen sie geredet haben, wie viele

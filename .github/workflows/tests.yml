@@ -1,0 +1,41 @@
+# Prüft das Dashboard ohne Hardware. Momo-Spine liegt als Ordner „rueckenmark“ daneben wie bei der Installation.
+# Die große Prüfsuite tests/pruefen.py läuft hier nicht: Sie braucht Tonausgabe und Dateien vom Gerät.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: inbetriebnahme }
+      - uses: actions/checkout@v4
+        with: { repository: Cap-capon/Momo-Spine, path: rueckenmark }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: pip install numpy opencv-python-headless pyserial
+      - name: Alle Programme übersetzen
+        working-directory: inbetriebnahme
+        run: python3 -m compileall -q .
+      - name: Alle Tests
+        working-directory: inbetriebnahme
+        run: |
+          fehler=0
+          for t in tests/test_*.py tests/test_*.js; do
+            echo "::group::$t"
+            case $t in *.js) node "$t";; *) python3 "$t";; esac || { fehler=1; echo "::error::$t"; }
+            echo "::endgroup::"
+          done
+          for s in *.sh; do bash -n "$s" || fehler=1; done
+          exit $fehler

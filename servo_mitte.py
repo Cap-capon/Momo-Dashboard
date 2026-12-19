@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Fährt EINEN eingebauten Servo langsam auf die Mitte (Position 2048) und hält ihn dort, z. B. um ein Horn oder einen Finger in
-Nullstellung aufzusetzen („rechter arm servo hand schließen muss auf 0 gestellt werden, dann kann ich den
-Finger ranschrauben“). Sucht den Bus-Adapter selbst (alle CH343-Adapter 1a86:55d3, der erste, an dem die ID antwortet).
+Nullstellung aufzusetzen. Sucht den Bus-Adapter selbst (alle CH343-Adapter 1a86:55d3, der erste, an dem die ID antwortet).
 Momo muss nicht angehalten werden; Hals (30–33) und Antennen (40/41) lehnt es ab, die steuert das laufende Programm.
 
 Aufruf auf dem Jetson:  python3 servo_mitte.py 64            Greifer rechts (gelenke.py: arm_r_5)

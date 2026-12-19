@@ -143,6 +143,8 @@ def wo(x, sprache="de"):
     return (("bên trái", "ở giữa", "bên phải") if sprache == "vi" else ("links", "in der Mitte", "rechts"))[i]
 
 
+# Richtiggestellte Namen. Sagt ein Mensch „Das ist kein Backofen, das ist unser Staubsaugroboter“,
+# heißt die Klasse ab dann so. Gilt überall, wo der Erkenner diese Klasse meldet – also auch für einen echten Backofen.
 ALIAS_DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"), "dinge_alias.json")
 _ALIAS = None
 

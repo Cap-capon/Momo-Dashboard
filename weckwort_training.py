@@ -6,11 +6,11 @@ Daten: künstlich erzeugte Sprachproben (Pocket TTS, 23 Stimmen, Deutsch und Eng
 Daraus werden Szenen gemischt (Hintergrund-Sprache, Rauschen, Hall, Tempo, Lautstärke) und mit denselben Merkmalen wie im
 Betrieb (weckwort.Merkmale) in Fenster von 1,28 s zerlegt. Geprüft wird mit Stimmen, die im Training nicht vorkommen.
 
+Gegenbeispiele ohne Sprache:
   GEGEN=<ordner>      Merkmale von Geräuschen und Musik (weckwort_gegenbeispiele.py merkmale …): musan_*.npz (MUSAN, Teil „noise“,
                       freie Lizenzen), musik_lern_*.npz und servo_lern_*.npz (künstlich erzeugt); zum Prüfen *_pruef_*.npz und, wenn
                       vorhanden, jamalt_*.npz (gesungene Musik, nur zum Prüfen, nie zum Lernen).
   GEGEN_TON=<ordner>  dieselben MUSAN-Geräusche als WAV: werden unter Rufe und Sätze gemischt (Ruf bei laufender Musik).
-Ohne GEGEN läuft das Training wie am 13.11.
 
 Aufruf:  python3 weckwort_training.py <ordner mit roh/ und den beiden .onnx> <ziel.npz>     (ALT=<altes.npz> prüft das alte Netz mit)
 Grenze: Alle Stimmen sind künstlich. Trefferquote und Fehlalarme am echten Mikrofon müssen am Gerät gemessen werden.

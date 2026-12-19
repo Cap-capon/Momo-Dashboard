@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """gelenk_bewegen.py – Momo bewegt einzelne Gelenke selbst (Arme, Hände, Kopf), auf Zuruf oder weil er es selbst entscheidet.
 
-seine Gelenke bewegen können. Das gleiche mit den Beinen.“ Bis dahin gab es nur fertige Gesten („Arme hoch“ mit beiden Armen).
-
 Aus einem Wunsch {gelenk: Grad} wird eine Geste im Format von gesten_echt.json: von der Grundstellung langsam hin (TEMPO_GRAD_S),
 halten, langsam zurück. Sie läuft über den Gesten-Dirigenten, also mit allen bisherigen Sperren: Not-Aus und Sturz, Arme nur
 eingerichtet und im Stand (oder Schalter „Im Ständer“), beim Gehen keine Arme. Grenzen: Bauplan hier, kalibrierte Grenzen und
@@ -117,10 +115,6 @@ def werkzeug():
             "halten_s": {"type": "number", "description": "so lange halten (0,5 bis 30 s, sonst 4 s)"}}}}}
 
 
-# ───────── schneller Weg ohne Sprachmodell: kurze, eindeutige Bitten ─────────
-# (Gespräch am Gerät): „Beide Arme hoch“, „Kannst du bitte …?“, Handgelenk drehen und Greifer auf/zu fehlten. Statt starrer
-# Muster: der Satz darf NUR aus bekannten Wörtern bestehen (Befehl, Körperteil, Seite, Richtung, Füllwörter). Alles andere (Aussagen,
-# Erzählungen, „nicht“, zweiter Satz) geht ans Gehirn. Beide Arme hoch/runter macht der Dirigent mit den Studio-Gesten „Arme hoch“/„Ruhe“.
 _ZERO = r"^\W*(?:(?:hey|hallo|ok|okay)\s+)?(?:momo\W+)?(?:bitte\s+|mal\s+)*"
 _FRAGE_BITTE = re.compile(r"^(?:kannst|könntest|koenntest|würdest|wuerdest|magst|willst)\s+du\b", re.I)
 _FUELL = set("hey hallo ok okay momo bitte mal doch einmal jetzt kurz nochmal noch schnell langsam du deine deinen dein deinem deiner die den das "
@@ -217,6 +211,11 @@ def aus_text(text):
     return None
 
 
+# ───────── Beine: nur über „wackeln“ des Rückenmarks ─────────
+# Das Rückenmark bewegt ein einzelnes Beingelenk nur bei stromlosen Beinen (torque_off), höchstens 10°, 2–20 °/s, innerhalb des Modell-
+# bereichs, und fährt von selbst zurück; beim Stehen/Balancieren ist es gesperrt. Momo nutzt nur diesen Weg, keine eigene Bahn, und nur:
+# auf ausdrücklichen Zuruf (nie Gehirn, nie Tanzen), Schalter „Im Ständer“ an, Laufsteuerung aus, Gelenk-Assistent zu, kein Sturz/Not-Aus.
+# Richtungswörter („beugen“, „strecken“) gibt es noch nicht: Vorzeichen und Nullpunkte der Beine werden gerade geprüft.
 BEIN_GRAD = 8.0
 BEIN_TEMPO_GRAD_S = 8.0
 BEIN_TEILE = {r"knie": "knee", r"(?:fuß|fuss|fußgelenk|fussgelenk|knöchel|knoechel|sprunggelenk)": "ankle",

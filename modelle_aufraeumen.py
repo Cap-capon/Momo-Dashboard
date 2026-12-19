@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """modelle_aufraeumen.py – am Jetson ausführen: zeigt, welche Modell-Dateien in /opt/momo/modelle das Programm nicht mehr braucht.
 
-
     python3 /opt/momo/app/modelle_aufraeumen.py              # nur zeigen, nichts löschen
     python3 /opt/momo/app/modelle_aufraeumen.py --loeschen   # zeigen, nachfragen, dann löschen
 

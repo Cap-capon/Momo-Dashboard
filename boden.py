@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
 """boden.py – Momo sieht, wo vor ihm Boden frei ist, wo ein Hindernis steht und wie weit Ziele weg sind (nur Kamera).
 
-Auftrag
-„er soll sich frei im Raum bewegen können“. Plan: , Schritt 1. Nur sehen: dieses Modul
-bewegt nichts und schickt nichts an Servos oder Rückenmark.
-
 Verfahren (Boden nach Aussehen, Ulrich & Nourbakhsh 2000): Momo hat nur eine Kamera, keine Tiefe. Das Stück Boden direkt vor ihm
 (unten in der Bildmitte) gilt als Bodenmuster. Von unten nach oben wird je Bildspalte gesucht, wo der Boden aufhört; die Bildzeile
 dort ergibt über Kamerahöhe und Neigung den Abstand. Ziele (Gegenstände, Menschen, Tiere aus dinge.py): Abstand aus der Unterkante

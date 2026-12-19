@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """ereignisse.py – Husten, Niesen und Lachen im Ton erkennen, bevor Whisper daraus Wörter macht.
 
-Anlass. Am Gerät
-geniest“ als „genießt“ → „Schön, dass du es genossen hast.“
+Anlass.
 
 Modell: YAMNet (Google, AudioSet, 521 Klassen, Apache 2.0), ONNX-Export audiomagic/yamnet-onnx (tf2onnx, Gewichte unverändert,
 Mel-Vorverarbeitung im Graphen; sha256 d3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e). Liegt neben dieser Datei
 (yamnet.onnx, Lizenz yamnet_LIZENZ.txt), 16 MB, CPU. Eingang: 16 kHz mono float, Ausgang je 0,96 s ein Wert je Klasse.
+Geprüft: ESC-50 Teil 1 (1000 Clips, ohne Whisper-Text) – Husten 19/22, Niesen 13/23
 (3 weitere als Husten), Lachen 12/22 (3 als Husten/Niesen); andere Geräusche 35/933 ausgelöst (meist Atmen als Niesen, Baby-
 Weinen als Lachen); 405 Stücke gesprochener Sprache (LibriSpeech, 1,5 und 3 s) 0-mal. Am Gerät nicht gemessen (# MESSEN).
 """
@@ -19,8 +19,7 @@ ORTE = ["/opt/momo/modelle", os.path.dirname(os.path.abspath(__file__))]
 KLASSEN = {"sprache": (0, 1), "lachen": (13, 14, 15, 16, 17), "husten": (42, 43), "niesen": (44,),
            "klingel": (384, 385),
            "musik": (132,)}
-# Instrumente (
-# Punkt“). Gruppen aus yamnet_class_map.csv: 134 Plucked string instrument, 135 Guitar, 138 Acoustic guitar, 139 Steel guitar,
+# Instrumente. Gruppen aus yamnet_class_map.csv: 134 Plucked string instrument, 135 Guitar, 138 Acoustic guitar, 139 Steel guitar,
 # 140 Tapping, 141 Strum; 136 Electric guitar; 137 Bass guitar; 142 Banjo; 144 Mandolin; 146 Ukulele; 147 Keyboard (musical), 148 Piano,
 # 149 Electric piano, 155 Harpsichord; 150–152 Organ; 153 Synthesizer, 154 Sampler; 156 Percussion, 157 Drum kit, 159 Drum,
 # 160–163 Snare/Rimshot/Drum roll/Bass drum, 166 Cymbal, 167 Hi-hat; 174–177 Mallet percussion, Marimba, Glockenspiel, Vibraphone;

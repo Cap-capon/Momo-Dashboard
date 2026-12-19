@@ -1,9 +1,4 @@
 """luefter.py – Lüfter des Jetson im Dashboard (Seite „Körper“) umstellen, bleibt nach einem Neustart so.
-
-Kühlung reicht nicht, der Lüfter soll per Software hochgestellt werden können, und die Einstellung muss einen
-Neustart überleben, an wie aus. Der Lüfter gehört nvfancontrol (NVIDIA): Die Stufe steht in /etc/nvfancontrol.conf
-(FAN_DEFAULT_PROFILE) und gilt dadurch auch nach dem Neustart. Umstellen darf nur /usr/local/bin/momo-luefter (dienst_einrichten.sh,
-sudo-Regel nur für genau dieses Programm).
 """
 import glob, re, subprocess
 

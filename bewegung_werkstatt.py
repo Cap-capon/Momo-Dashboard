@@ -2,13 +2,11 @@
 """bewegung_werkstatt.py – Ablauf hinter der Dashboard-Seite „Bewegung“ (bewegung_seite.py): Einstellungen fürs Laufen und
 Zustand des Rückenmarks.
 
-xbox_controller.py) und Microduck (robotd.toml, `robotctl configure`, `robotctl monitor`) einstellbar bzw. sichtbar machen, im
-Dashboard. Weg: Jetson → UART → Rückenmark 1.3.0 (`einstellungen`, `einstellungen_setzen`, `neustart`, `gesundheit`).
-
 Das Rückenmark prüft jeden Wert gegen seine Grenzen und speichert in momo_einstellungen.json (über rueckenmark.json). Wirksam
 werden sie nach einem Neustart des Rückenmarks, und den gibt es nur bei stromlosen Servos: Speichern schickt deshalb zuerst
 `torque_off`. Nach dem Neustart bleiben die Servos stromlos, bis wieder ein Befehl kommt.
 
+Ausnahme seit Rückenmark 1.3.20: Die Schutzschalter laufen_frei, stop_leitung und hochgehoben_halt gelten sofort, ohne
 Neustart, er bleibt dabei stehen. „Im Ständer / Auf dem Boden“ (a_ort) stellt alles, was davon abhängt, mit einem Griff.
 
 Der Lenk-Ausgleich (lenk_trimm.py) liegt auf dem Jetson und gilt sofort, ohne Neustart und ohne die Servos stromlos zu machen:
@@ -129,8 +127,7 @@ class BewegungWerkstatt:
         return {"prozent": a.get("prozent"), "volt": a.get("volt"), "laedt": a.get("laedt")} if a else None
 
     def _stufen(self, g):
-        """Für die Teststufen oben auf der Seite („jeder kann den Bot nachbauen, er muss alles einstellen und
-        einschalten können“): offene Gelenk-Bereiche, laufende Einrichtung, was das Paket kann."""
+        """Für die Teststufen oben auf der Seite: offene Gelenk-Bereiche, laufende Einrichtung, was das Paket kann."""
         offen, laeuft, beine_offen = [], False, True
         try:
             import gelenke as G, gelenke_werkstatt as GW
@@ -210,7 +207,7 @@ class BewegungWerkstatt:
         return {"ok": not f, "fehler": f, "laufen": l.zustand()}
 
     def a_arme(self, d):
-        """Arme in die Grundstellung (Ellbogen 45° gebeugt) und dort halten. Nur auf Knopfdruck, langsam (arme.RUHE_GRAD_S)."""
+
         import arme as A
         a = A.AKTIV
         if a is None: return {"ok": False, "fehler": "Arme nicht verbunden"}

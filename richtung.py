@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """richtung.py – woher ein Satz kam (aus dem Zeitversatz der zwei Mikrofone) und ob das zum Gesicht im Bild passt.
 
+Soll O-16: „Richtung, aus der gesprochen wird: Blick und Antennen zum Sprecher drehen; als weiterer
 Beleg, wer spricht.“ Das Programm misst den Versatz zwischen den beiden Mikrofonen je Satz schon (gespraech.kanal_werte). Welche
 Seite ein positiver Versatz bedeutet und wie stark er mit dem Ort zusammenhängt, ist am Gerät nicht gemessen. Darum eicht Momo
 sich selbst: Immer wenn die Stimmerkennung einen Satz dem Menschen zuordnet, der allein im Bild ist, merkt er sich das Paar

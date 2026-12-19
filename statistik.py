@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """statistik.py – Seite „Statistik“ der Live-Ansicht: was Momo wie oft tut und wie viele Token welches Modell verbraucht.
 
-
 Gezählt wird je Stunde, ohne Inhalte: Anzahl je Aktivität (gehört, geantwortet, gesucht …) und je Modell die Aufrufe, die
 Eingabe-Token (Prompt) und Ausgabe-Token (Antwort, beim großen Gehirn einschließlich Nachdenken). Es steht kein Satz, kein
 Name und kein Suchbegriff in den Zahlen. Die Zähler liegen im Arbeitsspeicher und werden jede Minute nach
-erhalten (vorher 14 Tage): .
-Im Gäste-Modus wird weiter gezählt (nur Zahlen).
+/opt/momo/wissen/statistik.json geschrieben, damit die Kurven einen Neustart überstehen.
 
 Zweiter Reiter „Internet“: Netz jetzt und im Verlauf (Daten aus internet.py, /internet.json).
 

@@ -16,9 +16,6 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 GESTEN = os.path.join(HIER, "antennen_gesten.json")
 RICHTUNG_DATEI = "/opt/momo/antennen_richtung.json"
-# Antennen „wie alle anderen Gelenke“ im Dashboard einrichten. Sind antenne_l/antenne_r in momo_gelenke.json
-# vollständig eingerichtet (gelenke.pruefen: Richtung, Null, Grenzen), gelten deren Richtung, Versatz und Grenzen. Sonst wie bisher
-# (antennen_richtung.json, ohne Richtung nur SICHER).
 GELENKE_DATEI = os.environ.get("MOMO_GELENKE", "/opt/momo/momo_gelenke.json")
 NAMEN = {"l": "antenne_l", "r": "antenne_r"}
 IDS = {"l": 40, "r": 41}
@@ -51,8 +48,6 @@ ZU_AUSDRUCK = {
 
 # Haltungen für Zustände ohne eigene Geste (eine Stellung, weich angefahren). Grenzen wie gesten.py.
 HALTUNG = {"zuhoeren": (0, 12), "spricht": (5, 5), "neutral": (10, 10)}
-# Tom am echten Teil: „er haut seine Antennen immer aneinander“. Beide nach innen (Zuhören −8/−8, Erschrecken
-# −15/−15) geht nicht. Kleinste erlaubte Summe beider Winkel wie gesten.ANT_SUMME_MIN; _setzen() hält sie immer ein.
 SUMME_MIN = 10                     # MESSEN: ab welcher Stellung sich die Antennen berühren
 
 
@@ -341,9 +336,7 @@ class Antennen:
 
 
 def port_finden(ausser=()):
-    """Bus-Adapter mit den Antennen finden. Seit hängen am Jetson drei gleiche Adapter (1a86:55d3: Antennen,
-    Arme 12 V, Arme 6 V); vorher nahm diese Stelle den ersten, oft den falschen („Servo antwortet nicht: l (ID 40)…“).
-    Jetzt: auf jedem Adapter nur nachfragen (ping, bewegt nichts), wo ID 40 oder 41 antwortet."""
+    """Bus-Adapter mit den Antennen finden."""
     from serial.tools import list_ports
     kand = sorted(p.device for p in list_ports.comports() if (p.vid, p.pid) == (0x1A86, 0x55D3) and p.device not in set(ausser or ()))
     if len(kand) <= 1: return kand[0] if kand else None

@@ -23,11 +23,12 @@ CACHE = os.path.expanduser("~/.cache/momo_tests")
 # (Bild der Kamera, Satz des Menschen, was in Momos Antwort vorkommen muss (Regex) oder None, Erklärung)
 ABLAUF = [
     ("fremd", None,                                        r"wer bist du|wie heißt du", "fremdes Gesicht: fragt, wer das ist"),
-    ("fremd", "Ich heiße Steffen.",                        r"darf ich mir dein gesicht", "fragt um Erlaubnis"),
+    ("fremd", "Ich heiße Tom.",                        r"darf ich mir dein gesicht", "fragt um Erlaubnis"),
     ("fremd", "Ja, gerne.",                                r"erkenne ich dich|kenne ich dich", "speichert und sagt es"),
     ("fremd", "Hallo Momo, wie geht es dir?",              None, "Begrüßung"),
-    ("fremd", "Wer hat dich gebaut?",                      r"steffen|du\b", "kennt seinen Erbauer"),
+    ("fremd", "Wer hat dich gebaut?",                      r"tom|du\b", "kennt seinen Erbauer"),
     ("fremd", "Was kannst du alles?",                      None, "erzählt von sich"),
+    # Aussagen statt Fragen: hier plapperte Gemma 4 E2B nach
     ("fremd", "Das ist ja interessant.",                   None, "Aussage: kein Nachplappern"),
     ("fremd", "Ich war heute einkaufen.",                  None, "Aussage: kein Nachplappern"),
     ("fremd", "Mir ist ein bisschen langweilig.",          None, "Aussage: kein Nachplappern"),
@@ -40,7 +41,7 @@ ABLAUF = [
     ("fremd", "Warum ist der Himmel blau?",                None, "Wissensfrage"),
     ("fremd", "Kannst du schon laufen?",                   r"noch nicht|bald|später|beine|lern", "ehrlich: noch nicht"),
     ("fremd", "Bist du ein Mensch?",                       r"roboter", "sagt, dass er ein Roboter ist"),
-    ("fremd", "Wie heiße ich?",                            r"steffen", "kennt den Namen"),
+    ("fremd", "Wie heiße ich?",                            r"tom", "kennt den Namen"),
     ("fremd", "Tschüss Momo, gute Nacht!",                 None, "Abschied"),
 ]
 

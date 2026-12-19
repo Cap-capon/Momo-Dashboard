@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Externe Sprachmodelle ohne echte Schlüssel: nachgestellte Anbieter, die sich so streng verhalten wie in ihrer Beschreibung
-(OpenAI: unbekannte Felder und max_tokens abgelehnt; Claude: x-api-key, /v1/messages). Prüft Einrichten, Testen und Fragen."""
+"""Externe Sprachmodelle ohne echte Schlüssel: nachgestellte Anbieter, die sich so streng verhalten wie in ihrer Beschreibung. Prüft Einrichten, Testen und Fragen."""
 import http.server, json, os, sys, tempfile, threading, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import einstellungen as ES, wissen as W
@@ -72,8 +71,8 @@ e = wirft(q("claude", TOKEN="geheim")); check("falscher Schlüssel: verständlic
 check("Fehlergrund des Anbieters steht da", "Model is broken" in W.fehlertext(wirft(q("alles_zu"))))
 S["streng"].langsam = 1.0; t = time.monotonic(); e = wirft(q("streng", "neu", TIMEOUT="0.5")); check("Zeitgrenze gilt für alle Versuche zusammen", e is not None and time.monotonic() - t < .9, e); S["streng"].langsam = 0
 W.LLMS = [q("claude", TOKEN="falsch"), q("openai")]
-check("fällt einer aus, antwortet der nächste", W.fragen("Wer war Otto? Fragt Steffi", ["Steffi"]) == ("bereit", "openai"))
-check("hinaus geht nur die Frage, ohne Namen", "Steffi" not in json.dumps(S["openai"].post[-1]) and len(S["openai"].post[-1]["messages"]) == 2)
+check("fällt einer aus, antwortet der nächste", W.fragen("Wer war Otto? Fragt Toni", ["Toni"]) == ("bereit", "openai"))
+check("hinaus geht nur die Frage, ohne Namen", "Toni" not in json.dumps(S["openai"].post[-1]) and len(S["openai"].post[-1]["messages"]) == 2)
 
 with tempfile.TemporaryDirectory() as o:
     ES.ORDNER = o

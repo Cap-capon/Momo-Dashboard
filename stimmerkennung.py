@@ -43,16 +43,20 @@ GLEICH = float(os.environ.get("MOMO_STIMME_GLEICH", "0.55"))    # MESSEN: Kosinu
 # und spricht ihn klar an, kommt der Abdruck dieses Satzes zu seinen dazu. Nur für Menschen, die das Speichern von Gesicht
 # und Stimme schon erlaubt haben; gespeichert wird weiter nur der Abdruck, nie eine Aufnahme. MOMO_STIMME_NACHLERNEN=0 schaltet es ab.
 NACHLERNEN = os.environ.get("MOMO_STIMME_NACHLERNEN", "1") != "0"
+# Dazulernen nur ab der Erkennungsgrenze.
 NACHLERN_MIN = GLEICH  # darunter: nur vorgemerkt (NEU_NACH passende Sätze mit Gesicht ersetzen die gespeicherten)
 NEU_NACH = 3           # so viele Sätze mit Gesicht, die untereinander passen, aber nicht zu den gespeicherten: gespeicherte ersetzen
 LETZTER = {"v": None, "name": None, "wert": 0.0, "t": 0.0}     # letzter Satz: Abdruck, ähnlichste bekannte Stimme, Ähnlichkeit
 _KANDIDATEN = {}       # name → [(zeit, abdruck)]: Sätze mit Gesicht, die (noch) nicht zur gespeicherten Stimme passen
 MIN_SEKUNDEN = 1.0     # kürzere Sätze geben keinen sicheren Abdruck
 JE_PERSON = 8
+# Nur Sprache zählt. Bisher ging der ganze Abschnitt ins Modell, auch Stille, Musik und Servo-Geräusch, und beim
+# Kennenlernen wurden die Abdrücke der letzten drei Abschnitte gespeichert, gleich was darin war.
 NUR_SPRACHE = os.environ.get("MOMO_STIMME_NUR_SPRACHE", "1") != "0"
 KENNENLERN_S = 90      # s: nur Sätze aus dieser Zeit vor dem „Ja“ kommen beim Kennenlernen als Abdruck dazu
 EINLERN_SAETZE = 3     # „Momo, lern meine Stimme“: so viele Sätze
 EINLERN_MIN = 0.35     # MESSEN: so ähnlich müssen diese Sätze einander mindestens sein (sonst sprachen verschiedene Menschen)
+# Tonhöhe.
 F0_ANDERS = 1.6        # MESSEN: Tonhöhen, die sich um mehr als diesen Faktor unterscheiden, sind nicht dieselbe Stimme
 EINLERN_MITTEL = 0.25  # MESSEN: so ähnlich müssen die Einlern-Sätze einander im Mittel sein (am Gerät passen kurze Sätze derselben Stimme oft nur 0,3)
 VERMISCHT = 0.45       # MESSEN: sind die Stimmen zweier Menschen einander so ähnlich, sind die Abdrücke wohl vermischt

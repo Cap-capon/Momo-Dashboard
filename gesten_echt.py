@@ -14,8 +14,7 @@ die Bewegung, die der echte Momo macht. Danach wird jede Stellung noch einmal ge
 Ausgabe gesten_echt.json (neben dieser Datei, wird mit auf den Jetson kopiert):
   {"quelle", "ruhe": {gelenk: grad}, "fps": 30, "gesten": {Name: {gruppe, text, dauer, bilder: [{gelenk: grad}, …] (30 je Sekunde),
    gestreckt, ausschlag (erreichter Anteil des Studio-Ausschlags je Gruppe), arme, beim_gehen, display}}}
-beim_gehen: Kopf-Gesten ja; von den Arm-Gesten nur Winken mit einem Arm (Karte „Kopf + Winken nach Prüfung“;
-            ob Winken beim Gehen wirklich freigegeben ist, entscheidet gesten_dirigent.WINKEN_BEIM_GEHEN).
+beim_gehen: Kopf-Gesten ja; von den Arm-Gesten nur Winken mit einem Arm.
 
 Aufruf (Mac, Ordner 09_code/inbetriebnahme):
   python3 gesten_echt.py                       gesten_echt.json aus ../../05_mockups/quelle/animation/gesten.py neu erzeugen
@@ -47,6 +46,7 @@ GLATT_V, GLATT_A = 1.5, 6.0                    # weicher Übergang u·u·(3−2u
 
 # Diese Gruppen/Gesten kommen nicht auf den Jetson: Beine (Körper), Prüfabläufe (Bereiche)
 WEGLASSEN_GRUPPEN = ("Bereiche", "Körper")
+# Arm-Gesten, die beim Gehen erlaubt sein können. Alles andere mit Armen: Momo hält vorher an.
 BEIM_GEHEN_ARME = ("Winken rechts", "Winken links")
 # Gesicht (Display) zur Geste: Ausdruck aus gesicht.h (gen_faces.py). Nicht genannt: das Display bleibt, wie es ist.
 DISPLAY = {"Begrüßen": "freude", "Hallo": "freude", "Winken rechts": "freude", "Winken links": "freude", "Zustimmen": "freude",

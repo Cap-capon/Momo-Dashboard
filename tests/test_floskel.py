@@ -11,8 +11,8 @@ def check(name, ok, info=""):
     global fehler; fehler += not ok; print(("ok    " if ok else "FEHLT ") + name, "" if ok else info)
 
 for text, soll in [("Momo, wie macht man eigentlich Sülze?", "Sülze"), ("Wie hoch ist der Brocken?", "Brocken"), ("Was ist das?", None),
-                   ("Was weißt du über Steffen?", None), ("Kannst du mal nachschauen, Momo?", None), ("Wann fährt der letzte Zug nach Magdeburg?", "Magdeburg")]:
-    check(f"Thema: {text}", g.thema_aus(text, ["Steffen", None]) == soll, g.thema_aus(text, ["Steffen", None]))
+                   ("Was weißt du über Tom?", None), ("Kannst du mal nachschauen, Momo?", None), ("Wann fährt der letzte Zug nach Magdeburg?", "Magdeburg")]:
+    check(f"Thema: {text}", g.thema_aus(text, ["Tom", None]) == soll, g.thema_aus(text, ["Tom", None]))
 check("Nachsehen nennt das Thema", g.nachschau_satz("Wie macht man Sülze?", True) == "Sülze? Moment, ich schau mal nach.")
 check("ohne Thema der alte Satz", g.nachschau_satz("Was ist das?", False) == "Moment, da denk ich mal genauer nach.")
 
@@ -28,7 +28,7 @@ r = lauf(None); check("Gehirn braucht lange: genau eine Floskel", len(r) == 1 an
 g.filmt_wohl = lambda m: True
 def film(seit):
     n = []
-    m = types.SimpleNamespace(ruhe_bis=0, dialog=None, spricht=threading.Event(), denkt=threading.Lock(), gespraechspartner="Steffen", antworten=lambda *a, **k: n.append(1))
+    m = types.SimpleNamespace(ruhe_bis=0, dialog=None, spricht=threading.Event(), denkt=threading.Lock(), gespraechspartner="Tom", antworten=lambda *a, **k: n.append(1))
     g.hoer.spricht_jemand = lambda ruhe=0.5: seit < ruhe
     g.Momo.filmen_reagieren(m); time.sleep(0.05); return len(n)
 check("Gefilmt: redet jemand, wartet die Bemerkung; bei Ruhe kommt sie", (film(1.0), film(20.0)) == (0, 1), (film(1.0), film(20.0)))

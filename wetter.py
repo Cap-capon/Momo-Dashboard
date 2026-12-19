@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """wetter.py – Wetter für Momo, für den Ort, an dem er steht, oder einen genannten Ort.
 
-„Wetter-Info nicht nur Magdeburg, er muss seinen Standort kennen und dann auch immer das korrekte
-
 Quelle: Deutscher Wetterdienst (DWD), abgerufen über Bright Sky (api.brightsky.dev): ohne Konto, ohne Schlüssel, laut Anbieter
 „free-to-use for all purposes“, es gelten die Nutzungsbedingungen des DWD (Quelle nennen: macht Momo). Verworfen: Open-Meteo
 (ohne Abo nur für nicht-gewerbliche Nutzung frei; Momo ist ein Vorführmodell einer Firma).
@@ -17,7 +15,7 @@ keine DWD-Station in der Nähe, z. B. im Ausland), gilt wie vorher die Internets
   frage(text)      → None (keine Wetterfrage) oder der im Satz genannte Ort ("" = hier)
   auskunft(ort)    → Text für das Sprachmodell oder None
   ort(name)        → {"name", "lat", "lon"} oder None
-MESSEN am Gerät: beide Dienste sind im Container nicht erreichbar; Aufbau der Antworten laut Beschreibung der Anbieter
+MESSEN am Gerät: beide Dienste sind im Container nicht erreichbar; Aufbau der Antworten laut Beschreibung der Anbieter, geprüft gegen nachgebaute Antworten.
 """
 import json, os, re, threading, time, urllib.parse, urllib.request
 

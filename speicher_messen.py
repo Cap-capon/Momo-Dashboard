@@ -2,7 +2,7 @@
 """speicher_messen.py – wie viel Arbeitsspeicher die Stimme wirklich belegt, Schritt für Schritt.
 
 Anlass: Im Dienst belegte die schnelle Stimme (faster-qwen3-tts) ≈ 4,3 GB (frei 6067 → 1697 MB), obwohl ihre Gewichte
-nach int8 ≈ 1,4 GB sind. Am 10.11. passte die langsame Stimme (qwen-tts) neben Qwen3-4B und Whisper.
+nach int8 ≈ 1,4 GB sind.
 
 Misst nacheinander, jeweils in einem frischen Prozess (nichts bleibt hängen):
   1 kontext            nur PyTorch + CUDA + cuBLAS (Grundlast jedes PyTorch-Prozesses)

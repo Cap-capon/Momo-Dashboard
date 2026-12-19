@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests . Ohne echten Momo.
+"""Tests.
 
 Aufruf (Mac oder Jetson, Ordner 09_code/inbetriebnahme):  python3 tests/test_tanzen_beine.py
   1. Tanzfiguren mit Armen: auf jeden Takt gestreckt bleiben Tempo und Beschleunigung von Kopf und Armen in den Grenzen am Gerät,

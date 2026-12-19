@@ -113,7 +113,7 @@ def scharf(tmp):
 
 
 def tauschen(tmp):
-    """Schulter 50 saß rechts, 60 links. Nummern tauschen über die Seite, ohne Bewegung."""
+
     print("Arme seitenverkehrt"); ar = Bus(list(range(50, 55)) + list(range(60, 65))); ar.pos.update({50: 1000.0, 60: 3000.0}); ar.vers.update({50: 85, 60: 7})
     lt = Leitung(); w = W.Werkstatt(ordner=tempfile.mkdtemp(dir=tmp), leitung_fabrik=lambda: lt, live=None,
                                     geraet={"arme": types.SimpleNamespace(bus=ar, bl=threading.Lock(), werkstatt=lambda an: None)}.get)
@@ -135,7 +135,7 @@ def tauschen(tmp):
 
 
 def alle_null(tmp):
-    """Arme wie im Bild, alle auf einmal auf 0; Greifer zu am Ende des Bereichs, Schulter andersherum eingebaut."""
+
     print("Alle Arme auf 0"); ar = Bus(list(range(50, 55)) + list(range(60, 65)))
     ar.pos.update({50: 27.0, 60: 3988.0, 54: 2100.0, 64: 1990.0}); ar.vers.update({50: 85, 60: 85})
     lt = Leitung(); w = W.Werkstatt(ordner=tempfile.mkdtemp(dir=tmp), leitung_fabrik=lambda: lt, live=None,
@@ -156,7 +156,7 @@ def alle_null(tmp):
 
 
 def antennen(tmp):
-    """Antennen „ins Dashboard einbauen und wie alle anderen Gelenke behandeln“, mit der echten antennen.py."""
+
     print("Antennen"); import antennen as AN
     sys.modules.setdefault("serial.tools", types.ModuleType("serial.tools"))
     ordner = tempfile.mkdtemp(dir=tmp); AN.GELENKE_DATEI = os.path.join(ordner, "momo_gelenke.json"); AN.RICHTUNG_DATEI = os.path.join(ordner, "antennen_richtung.json")
