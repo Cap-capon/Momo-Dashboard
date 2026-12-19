@@ -428,8 +428,53 @@ def _lauf_text():
     return "Laufen: gerade aus; zum Laufen drückt man am Controller die Menü-Taste (drei Striche), dann den linken Knüppel"
 
 
-def zustand_text(hals, arme, z=None, w=None, jetzt=None):
-    """Ein Satz für die Lage: Kopf/Hals, Arme, Beine – dran, an oder aus. w: laufender Gelenk-Assistent oder None."""
+KOENNEN = (" Was du selbst bewegen kannst: Kopf drehen, nicken, zur Seite neigen; beide Arme heben, nach vorn oder zur Seite, Ellbogen "
+           "beugen und strecken, Handgelenke drehen, Greifer (deine Hände) öffnen und schließen – einzeln mit dem Werkzeug bewegen, fertige "
+           "Gesten mit geste; Antennen wackeln, hängen lassen, aufstellen. Beine: Stehen und Laufen macht dein Rückenmark auf Auslöser "
+           "(Controller, Dashboard), einzelne Beingelenke nur im Ständer auf Zuruf. Arme nur im Stand oder im Ständer, beim Laufen nur der "
+           "Kopf. Behaupte nie eine Stellung oder einen Zustand, der hier nicht steht.")
+
+
+def _seite_text(ist, s):
+    g = lambda i, v=0.0: float(ist.get(f"arm_{s}_{i}", v) or 0.0)
+    sch, sp, ell, hg, gr = g(1), g(2, 8.0), g(3, -45.0), g(4), g(5)
+    teile = ["oben" if sch < -95 else "nach vorn" if sch < -25 else "nach hinten" if sch > 15 else "unten"]
+    if sp > 30: teile.append("zur Seite")
+    teile.append("gestreckt" if ell > -15 else "stark gebeugt" if ell < -85 else "angewinkelt")
+    if abs(hg) > 20: teile.append("Handgelenk gedreht")
+    teile.append("Greifer offen" if gr < -45 else "Greifer halb offen" if gr < -15 else "Greifer zu")
+    return ("rechter" if s == "r" else "linker") + " Arm " + ", ".join(teile)
+
+
+def stellung_text(hals=None, arme=None, ant=None, z=None, jetzt=None):
+    """Wie Kopf, Arme, Antennen und Beine gerade stehen, in Worten. → Satz oder ""."""
+    jetzt = time.monotonic() if jetzt is None else jetzt
+    teile = []
+    k = (getattr(hals, "ist_echt", None) or getattr(hals, "ist", None)) if hals is not None else None
+    if isinstance(k, dict) and k:
+        y, n, r = float(k.get("head_yaw", 0) or 0), float(k.get("head_pitch", 0) or 0), float(k.get("head_roll", 0) or 0)
+        kt = ["nach links gedreht" if y > 8 else "nach rechts gedreht" if y < -8 else "geradeaus"]
+        if n > 8: kt.append("schaut nach oben")
+        elif n < -8: kt.append("schaut nach unten")
+        if abs(r) > 8: kt.append("zur " + ("linken" if r > 0 else "rechten") + " Seite geneigt")
+        teile.append("Kopf " + ", ".join(kt))
+    ist = getattr(arme, "ist", None) if arme is not None else None
+    if isinstance(ist, dict) and ist and len(getattr(arme, "da", None) or []):
+        teile.append(("Arme" if getattr(arme, "an", False) else "Arme (ohne Kraft, zuletzt gemessen)") + ": "
+                     + "; ".join(_seite_text(ist, s) for s in "rl"))
+    if ant is not None and getattr(ant, "da", None):
+        teile.append("Antennen " + ("hängen unten und bleiben so, bis du sie aufstellst" if getattr(ant, "gehalten", None) else "oben, beweglich"))
+    if z and jetzt - z.get("_t", -1e9) <= RM_FRISCH_S and isinstance(z.get("beine"), dict) and z["beine"]:
+        kn = [abs(float(v)) for n_, v in z["beine"].items() if "knee" in n_ and v is not None]
+        if kn:
+            m = sum(kn) / len(kn)
+            teile.append("Knie " + ("fast gestreckt" if m < 20 else "gebeugt wie beim Stehen" if m < 75 else "tief gebeugt"))
+    return (" Deine Stellung jetzt: " + "; ".join(teile) + ".") if teile else ""
+
+
+def zustand_text(hals, arme, z=None, w=None, jetzt=None, ant=None):
+    """Ein Satz für die Lage: Kopf/Hals, Arme, Beine – dran, an oder aus; dazu Stellungen und was er bewegen kann.
+    w: laufender Gelenk-Assistent oder None, ant: Antennen oder None."""
     jetzt = time.monotonic() if jetzt is None else jetzt
     teile = [_teil("Hals und Kopf", hals), _teil("Arme", arme)]
     if w is not None:
@@ -443,8 +488,10 @@ def zustand_text(hals, arme, z=None, w=None, jetzt=None):
     else:
         teile.append("Beine: Rückenmark meldet sich gerade nicht")
     if _lauf_text(): teile.append(_lauf_text())
+    try: st = stellung_text(hals, arme, ant, z, jetzt)
+    except Exception as e: st = ""; print("  Stellung:", repr(e)[:80])
     return (" Dein Körper jetzt: " + "; ".join(teile) + ". Du hast zwei Arme mit Greifern und zwei Beine. Fragt jemand danach, sag ehrlich,"
-            " was davon an ist und was aus.")
+            " was davon an ist und was aus." + st + KOENNEN)
 
 
 # ───────────────────────── gesteuert werden ─────────────────────────
@@ -536,6 +583,7 @@ def prozess_text(gespraech=False, werkstatt=None, lauf_art=None, eigene_geste=Fa
     if gespraech: t.append("mitten in einem Gespräch")
     if werkstatt is not None: t.append("deine Gelenke werden gerade eingerichtet")
     if lauf_art in ("bereit", "balancieren", "vorbereiten", "aufstehen"): t.append("du übst gerade Stehen und Balancieren")
+    if lauf_art == "vermessen": t.append("deine Servos werden gerade einzeln vermessen")
     if lauf_art in ("laufen", "auslaufen"): t.append("du übst gerade Laufen")
     if eigene_geste: t.append("du machst gerade selbst eine Geste")
     return ", ".join(t)

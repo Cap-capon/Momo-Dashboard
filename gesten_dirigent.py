@@ -52,8 +52,9 @@ SPRACHE = [
     (rf"(sag|sage){_F}\s+(hallo|hi|servus|moin)(\s+zu\s+\w+)?|begrü(ß|ss)e?(\s+\w+){{1,2}}|say (hello|hi)( to \w+)?", "Hallo"),
     (rf"(wink|winke){_F}\s+(mit\s+)?(links|der linken( hand)?|dem linken arm){_F}|wave( with your)? left( hand)?", "Winken links"),
     (r"(wink|winke)(?:\s+(?:mal|bitte|doch|einmal|jetzt|schnell|kurz|nochmal|uns|mir|zu|zum abschied|zurück|mit rechts|mit der rechten hand|mit der rechten))*|winken|wave( (to|at) (me|us)| hello| goodbye| back)?", "Winken rechts"),
-    (rf"(arme|hände|haende)\s+(hoch|rauf|nach oben){_F}|(heb|hebe){_F}\s+(die\s+|deine\s+)?(arme|hände|haende)(\s+(hoch|an))?|(hands|arms) up", "Arme hoch"),
-    (rf"(arme|hände|haende)\s+(runter|herunter|nach unten){_F}|(senk|senke|nimm){_F}\s+(die\s+|deine\s+)?(arme|hände|haende)(\s+(runter|herunter))?|(hands|arms) down", "Ruhe"),
+    # am Gerät: „Beide Arme hoch“ und „Kannst du bitte beide Arme heben“ trafen nicht (beide, Wortstellung, Whisper „Armen“)
+    (rf"((beide|deine|die)\s+)?(arme|armen|hände|haende)\s+(hoch|rauf|nach oben|heben|hochheben){_F}|(heb|hebe){_F}\s+(die\s+|deine\s+)?(beide\s+)?(arme|armen|hände|haende)(\s+(hoch|an))?|(hands|arms) up", "Arme hoch"),
+    (rf"((beide|deine|die|den|deinen)\s+)?((rechte|linke)\w*\s+)?(arm|arme|armen|hände|haende)\s+(runter|herunter|nach unten|senken|sinken lassen|runter nehmen|runternehmen){_F}|(senk|senke|nimm){_F}\s+(die\s+|deine\s+|den\s+|deinen\s+)?(beide\s+)?((rechte|linke)\w*\s+)?(arm|arme|armen|hände|haende)(\s+(runter|herunter))?|lass{_F}\s+(die\s+|deine\s+)?(arme|armen)\s+(sinken|hängen|haengen|runter)|(hands|arms) down", "Ruhe"),
     (rf"(schüttel|schüttle|schuettel|schuettle){_F}\s+(den|deinen)\s+kopf|kopf\s+(schütteln|schuetteln)|shake your head", "Ablehnen"),
     (r"nick(?:\s+(?:mal|bitte|doch|einmal|jetzt|nochmal))+|nicke(?:\s+(?:mal|bitte|doch|einmal|jetzt|nochmal|mit dem kopf))*|nicken|nod( your head)?", "Zustimmen"),
     (rf"(schau|guck|sieh){_F}\s+dich{_F}\s+um|look around", "Umschauen"),
@@ -82,6 +83,9 @@ def befehl_aus_text(text):
     kein Raten (siehe SPRACHE)."""
     if not text: return None
     t = str(text).strip()
+    # „Kannst du bitte beide Arme heben?“ ist eine Bitte; andere Fragen nicht
+    if re.match(r"^\W*(((hey|hallo|hi|ok|okay)\s+)?momo\W+)?(kannst|könntest|koenntest|würdest|wuerdest)\s+du\s+(bitte|mal)\b[^?]*\?\s*$", t, re.I):
+        t = t.rstrip(" ?")
     if "?" in t: return None
     t = re.sub(r"^\W*((hey|hallo|hi|ok|okay)\s+)?momo\W+", "", t, flags=re.I)             # Anrede vorn weg
     t = re.sub(r"[\s.!]*(\b(bitte|momo|please)\b)?[\s,.!]*$", "", t, flags=re.I).strip()   # Anrede/„bitte“ hinten weg
@@ -144,7 +148,7 @@ class Laufzustand:
         return bool(self.Z) and (bool(self.Z.get("fall")) or (bool(self.Z.get("stop")) and self() is not None))
 
 
-LAUF_SCHARF = ("vorbereiten", "laufen", "auslaufen", "aufstehen")
+LAUF_SCHARF = ("vorbereiten", "laufen", "auslaufen", "aufstehen", "vermessen")
 
 
 class Dirigent:
@@ -158,7 +162,8 @@ class Dirigent:
         self.laeuft, self.notaus, self.wach, self.anhalten, self.steht = laeuft, notaus, wach, anhalten, steht
         self.lauf_art = lauf_art                       # Laufsteuerung.art: ist Laufen scharf, keine Arm-Gesten
         self.abbruch_gemeldet = None                   # Arm-Abbruch nur einmal je Geste ins Protokoll
-        self.kopf_halt = kopf_halt or notaus           # hält Kopf und Antennen an (Laufzustand.kopf_halt); ohne Angabe wie notaus
+        halt = kopf_halt or notaus                     # hält Kopf und Antennen an (Laufzustand.kopf_halt); ohne Angabe wie notaus
+        self.kopf_halt = lambda: lauf_art() == "vermessen" or halt()      # Servo-Vermessung: nur das Testgelenk darf sich bewegen
         self.letzte = None                             # (Name, Quelle, ok, Grund, time.time()) des letzten Befehls (Dashboard)
         d = gesten if gesten is not None else gesten_echt.laden()
         self.fps = (d or {}).get("fps", 30)
@@ -388,5 +393,6 @@ class Dirigent:
                 "arme_eingerichtet": bool(self.arme is not None and getattr(self.arme, "eingerichtet", False)),
                 "arme_in_ruhe": bool(not self.arme_bereit() or self.arme.in_ruhe(3.0)),     # Lauf-Policy erwartet die Grundstellung
                 "winken_beim_gehen": WINKEN_BEIM_GEHEN, "im_staender": bool(IM_STAENDER[0]),
+                "kopf_soll_ist": self.hals.soll_ist() if self.hals is not None and hasattr(self.hals, "soll_ist") else None,
                 "letzte": None if l_ is None else {"name": l_[0], "quelle": l_[1], "ok": l_[2], "grund": l_[3],
                                                    "zeit": time.strftime("%H:%M:%S", time.localtime(l_[4]))}}

@@ -77,8 +77,10 @@
   const k = window.momoKopf ? window.momoKopf(kopfHalter) : null;
   window.momoKopfLive = k;
   const zst = document.getElementById('momo-zustand');
-  let ab = 0, zustand = null, musik = false;
+  let ab = 0, zustand = null, musik = false, start = null;
+  const tippt = () => { const e = document.activeElement; return !!e && (e.tagName === 'TEXTAREA' || e.isContentEditable || (e.tagName === 'INPUT' && !/^(checkbox|radio|range|button)$/.test(e.type))); };
   const frag = () => fetch('/puls.json?ab=' + ab).then(r => { if (r.status === 401) { location.href = '/anmelden'; return null; } return r.ok ? r.json() : null; }).then(d => { if (!d) return;
+    if (d.start) { if (start && d.start !== start && !tippt()) { location.reload(); return; } start = start || d.start; }   // Momo neu gestartet, vielleicht mit neuem Stand: Seite neu laden, aber nicht beim Tippen
     if (window.momoVerdecken) window.momoVerdecken(d.vorfuehr);
     (d.neu || []).forEach(a => { if (a === 'musik') musik = true; if (k && (a === 'antwort' || a === 'sagt' || a === 'suche' || a === 'musik')) k.schlag(); });
     if ((d.aus ? '1' : '0') !== schalter.dataset.aus) schalterZeigen(!!d.aus);

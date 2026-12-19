@@ -21,6 +21,10 @@ Gespeichert wird nichts; Ton und Werte bleiben im Arbeitsspeicher.
 """
 import collections
 import numpy as np
+try:
+    import vad as _vad
+except Exception:
+    _vad = None
 
 R = 16000
 B = 512                                  # 32 ms, wie das Mikrofon liefert
@@ -36,6 +40,10 @@ TON_NOETIG, TON_FENSTER = 4, 10
 # Pegel (Nachbildung: Rest über 12 dB, 6 von 12, Hall 5 dB je Block)
 REST_DB, PEGEL_NOETIG, PEGEL_FENSTER, HALL_DB = 12.0, 6, 12, 5.0
 UEBER_BODEN_DB = 15.0
+# (Protokolle 18./19.12.): Fast alle Fehlalarme kamen über den Pegel, mit „61–115 dB über Momos eigenem Ton“ – in Momos Pausen
+# zwischen zwei Stücken ist sein Ton −120 dB, und Lüfter und Servos (stärkste Frequenz um 3,6 kHz) reichten für den Treffer. Jetzt zählt
+# ein Pegel-Block nur, wenn die Sprach-Erkennung (Silero, wie beim Satz-Erkennen) darin auch Sprache hört. Ohne Modell: wie bisher.
+VAD_PEGEL = 0.5
 LERN = 30                                # Blöcke (1 s) für Verzug und Verstärkung zu Beginn einer Antwort
 VERZUG_MIN, VERZUG_MAX = -3, 15          # Blöcke (−0,1 bis 0,5 s): Weg im Raum, Puffer von arecord, Ungenauigkeit der Hörbar-Zeit
 ENDE_S = 0.1                             # nach dem letzten gespielten Ton (plus Verzug) wird nicht mehr gewertet (Nachhall)
@@ -72,11 +80,12 @@ class Dazwischen:
         self.verzug = 3                                     # Blöcke; gemerkt über die Antworten
         self.verzug_gelernt = False
         self.boden = collections.deque(maxlen=150)          # Pegel der Blöcke ohne Momos Stimme (Raum)
+        self.vs = None                                      # Sprach-Erkennung für die Pegel-Blöcke (eigener Zustand)
         self.neu()
 
     def neu(self):
         self.aktiv, self.ausgeloest, self.mik = False, False, np.zeros(FEN, np.float32)
-        self.M, self.T, self.Fm = [], [], []                # je Mikrofon-Block: Pegel, Zeit, (Grundton, Periodizität)
+        self.M, self.T, self.Fm, self.V = [], [], [], []    # je Mikrofon-Block: Pegel, Zeit, (Grundton, Periodizität), Sprache 0..1
         self.Pe, self.g, self.gesch = -120.0, None, False
         self.fremd_t, self.fremd_p = collections.deque(maxlen=TON_FENSTER), collections.deque(maxlen=PEGEL_FENSTER)
         self.spiel_ref = []                                 # Grundton der gespielten Blöcke (stimmhaft) der letzten Blöcke
@@ -119,11 +128,20 @@ class Dazwischen:
         if self.ausgeloest: return False
         if not self.aktiv: self.aktiv = True
         self.mik = np.concatenate([self.mik, x])[-FEN:]
-        self.M.append(m_db); self.T.append(float(t)); self.Fm.append(grundton(self.mik))
+        self.M.append(m_db); self.T.append(float(t)); self.Fm.append(grundton(self.mik)); self.V.append(self._sprache(x))
         i = len(self.M) - 1
         if not self.gesch and i + 1 >= LERN: self._schaetzen()
         if not self.gesch and not self.verzug_gelernt: return False
         return self._werten(i)
+
+    def _sprache(self, x):
+        """Wahrscheinlichkeit „Sprache“ dieses Mikrofon-Blocks (Silero); None ohne Modell."""
+        if _vad is None or getattr(_vad, "_S", None) is None or len(x) != B: return None
+        try:
+            if self.vs is None: self.vs = _vad.Strom(R)
+            return self.vs.fenster(x)
+        except Exception:
+            return None
 
     def _p(self, t_mik, lag):
         """Gespielter Block, der zur Mikrofon-Zeit t_mik (Ende des Blocks) mit Verzug lag (Blöcke) gehört: (Pegel, Grundton, Periodizität)."""
@@ -163,12 +181,14 @@ class Dazwischen:
             if ref:                                           # ohne eigenen Grundton gerade: Momos Stimmlage (Nachhall in Pausen)
                 r = [abs(np.log2(fm / f)) for f in ref]
                 fremd_t = not any(v < ABSTAND_OKT or abs(v - 1) < OKTAVE_TOL for v in r)
+        if fremd_t and self.V[i] is not None and self.V[i] < VAD_PEGEL: fremd_t = False      # Servo-Pfeifen ist periodisch, aber keine Sprache
         self.fremd_t.append(fremd_t)
         # 2. Pegel in Momos Pausen
         self.Pe = max(p, self.Pe - HALL_DB)
         boden = float(np.percentile(self.boden, 5)) if self.boden else -60.0
         g = self.g if self.g is not None else 0.0
         fremd_p = (self.M[i] - (self.Pe + g)) > REST_DB and self.M[i] > boden + UEBER_BODEN_DB
+        if fremd_p and self.V[i] is not None and self.V[i] < VAD_PEGEL: fremd_p = False      # Lüfter, Servos, Klopfen: keine Sprache
         self.fremd_p.append(fremd_p)
         if i < LERN // 2: return False
         if sum(self.fremd_t) >= TON_NOETIG: self.grund = f"Tonhöhe {fm:.0f} Hz (Momo {np.median([f for _, f in self.spiel_ref]) if self.spiel_ref else 0:.0f} Hz)"

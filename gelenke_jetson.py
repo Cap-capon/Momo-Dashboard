@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""gelenke_jetson.py – Einrichten der Gelenke, deren Servos am Jetson hängen (Hals und Kopf, Arme), für gelenke_werkstatt.py.
+"""gelenke_jetson.py – Einrichten der Gelenke, deren Servos am Jetson hängen (Hals und Kopf, Arme, Antennen), für gelenke_werkstatt.py.
 
 Die Beine bewegt beim Einrichten das Rückenmark (op wackeln, anfahren). Hier gelten dieselben Regeln für die Busse am Jetson:
 immer nur ein Gelenk, langsam, wenig Kraft, nie über den Bereich aus dem Modell (ohne Nullstellung 15° Abstand), Abbruch, wenn es
-0,3 s lang mehr als 4° zurückbleibt, danach stromlos. Der Bus gehört weiter hals.Hals bzw. arme.Arme: deren Takt ruht so lange
+0,3 s lang mehr als 4° zurückbleibt, danach stromlos. Der Bus gehört weiter hals.Hals, arme.Arme bzw. antennen.Antennen: deren Takt ruht so lange
 (werkstatt(True)), gelesen und geschrieben wird unter deren Sperre."""
 import math
 import threading
@@ -17,6 +17,9 @@ KP = 10                             # MESSEN: Kraft beim Einrichten (Kopf und Ar
 KP_FAHRT = 16
 TAKT_S = 0.02
 ZURUECK_GRAD, ZURUECK_S = 4.0, 0.3  # so weit und so lange darf das Gelenk hinter dem Ziel bleiben (wie rueckenmark.werkstatt_takt)
+UNTEN = (125, 125)                   # Antennen hängen (antennen.halten beim Ausschalten)
+KRAFT_WARTE_S = 0.1                 # zwischen Abschalten und Nachsehen
+KRAFT_BLEIBT = "Servo lässt sich nicht stromlos schalten, bitte Not-Aus ziehen"
 ENDE_GRUND = "Gelenk steht zu nah am Ende seines Bereichs, bitte von Hand zur Mitte drehen"
 
 
@@ -27,8 +30,17 @@ def _zahl(v, sonst):
     return v if math.isfinite(v) else None
 
 
+def _tempo(spur, fenster=0.06):
+    """Schnellstes gemessenes Tempo (Grad/s) über mindestens fenster Sekunden, damit einzelne Messwerte nichts vortäuschen."""
+    best, i = 0.0, 0
+    for t, w in spur:
+        while i + 1 < len(spur) and t - spur[i + 1][0] >= fenster: i += 1
+        if t - spur[i][0] >= fenster: best = max(best, abs(w - spur[i][1]) / (t - spur[i][0]))
+    return best
+
+
 class JetsonGelenke:
-    """Ein Bus am Jetson. geraet: hals.Hals oder arme.Arme; winkel(dict): Servo-Grad weitergeben; fertig(n, ok, grund, op)."""
+    """Ein Bus am Jetson. geraet: hals.Hals, arme.Arme oder antennen.Antennen; winkel(dict): Servo-Grad weitergeben; fertig(n, ok, grund, op)."""
 
     def __init__(self, geraet, namen, winkel, fertig, uhr=time.monotonic, schlafen=time.sleep):
         self.g, self.winkel, self.fertig, self.uhr, self.schlafen = geraet, winkel, fertig, uhr, schlafen
@@ -38,7 +50,7 @@ class JetsonGelenke:
         with geraet.bl: self.da = [n for n in namen if geraet.bus.ping(self.ids[n])]
 
     def schliessen(self):
-        self.stopp.set()
+        self.stopp.set(); self.g.werk = True           # laufende Geste (gesten_tempo) hört sofort auf
         if self.faden: self.faden.join(timeout=2.0)
         self.g.werkstatt(False)
 
@@ -57,6 +69,38 @@ class JetsonGelenke:
                 if w is not None: t[n] = w
         self.winkel(aus)
         return t if temp else None
+
+    def _kraft_weg(self, sid):
+        """Drehmoment aus und nach KRAFT_WARTE_S zurücklesen. → True, wenn der Servo dann 0 meldet. Gemessen Antenne rechts
+        hatte das Abschalten bestätigt und stand danach trotzdem wieder auf 1."""
+        for _ in range(5):
+            try:
+                with self.g.bl: self.g.bus.schreiben(sid, R_DREHMOMENT, [0])
+                self.schlafen(KRAFT_WARTE_S)
+                with self.g.bl: kraft = self.g.bus.lesen_u8(sid, R_DREHMOMENT)
+                if kraft == 0: return True
+            except Exception: self.schlafen(KRAFT_WARTE_S)
+        return False
+
+    def wache(self):
+        """Solange kein Gelenk fährt, darf in diesem Bereich keines Kraft haben. → [(Gelenk, Text)] für jedes, das doch welche hatte."""
+        if not self.frei.acquire(blocking=False): return []
+        try:
+            aus = []
+            for n in self.da:
+                with self.g.bl: k = self.g.bus.lesen_u8(self.ids[n], R_DREHMOMENT)
+                if k: aus.append((n, "jetzt stromlos" if self._kraft_weg(self.ids[n]) else KRAFT_BLEIBT))
+            return aus
+        finally: self.frei.release()
+
+    def stromlos(self, n):
+        """Vor dem Messen von Hand: Servo sicher ohne Kraft. → (Grund oder None, ob er vorher noch Kraft hatte)."""
+        if n not in self.da: return "Servo antwortet nicht. Kabel prüfen.", None
+        if not self.frei.acquire(blocking=False): return "Es bewegt sich gerade ein Gelenk.", None
+        try:
+            with self.g.bl: vorher = self.g.bus.lesen_u8(self.ids[n], R_DREHMOMENT)
+            return (None if self._kraft_weg(self.ids[n]) else KRAFT_BLEIBT), vorher
+        finally: self.frei.release()
 
     def mitte(self, n):
         """Die jetzige Stellung wird im Servo zur Mitte (2048). Nur der Korrekturwert ändert sich, der Servo bleibt stromlos. → Grund oder None."""
@@ -143,6 +187,41 @@ class JetsonGelenke:
         if abs(weg) < 0.5: self.fertig(n, True, None, "anfahren"); return {"ok": True, "fehler": None, "dauer_s": 0.0}
         return self._los(n, s, weg, 2 * abs(weg) / tempo, "anfahren")
 
+    def gesten_tempo(self, datei, geste="Freuen"):
+        """Beide Antennen wie bei einer echten Geste: herunterhängen, von dort hochschnellen und die Geste spielen, mit der Kraft und dem
+        Tempo von antennen.py und den Werten aus datei (Entwurf). Danach stromlos. Misst das erreichte Tempo mit."""
+        if not self.frei.acquire(blocking=False): return {"ok": False, "fehler": "Es bewegt sich schon ein Gelenk."}
+        self.stopp.clear()
+        self.faden = threading.Thread(target=self._gesten_tempo, args=(datei, geste), daemon=True); self.faden.start()
+        return {"ok": True, "fehler": None, "dauer_s": 5.5}
+
+    def _gesten_tempo(self, datei, geste):
+        g, grund, spur, ende, text = self.g, None, {n: [] for n in self.ids}, threading.Event(), None
+        gehalten, g.gehalten = g.gehalten, None
+        def messen():
+            while not ende.is_set():
+                for n in self.ids:
+                    s = self._ist(n)
+                    if s is not None: spur[n].append((self.uhr(), G.servo_grad(s)))
+                self.schlafen(0.01)
+        try:
+            if not g.gelenke_laden(datei): raise ValueError("Antennen sind nicht fertig eingerichtet")
+            g.werk = False; g.ist_lesen()
+            if self.stopp.is_set(): g.werk = True          # Stopp kam genau dazwischen
+            m = threading.Thread(target=messen, daemon=True); m.start()
+            g.haltung(*UNTEN, dauer=1.0, vorrang=True); self.schlafen(0.4)
+            if not self.stopp.is_set() and not g.geste(geste, vorrang=True) and not self.stopp.is_set(): grund = "Geste wurde unterbrochen"
+        except Exception as e: grund = f"{type(e).__name__}: {e}"[:120]
+        finally:
+            ende.set(); g.werk = True; g.gehalten = gehalten
+            if self.stopp.is_set(): grund = "angehalten"
+            else: g.werkstatt(True)
+            for n in self.ids:
+                if not self._kraft_weg(self.ids[n]): grund = KRAFT_BLEIBT
+            self.frei.release()
+            if grund is None: text = ", ".join(f"{G.BAUPLAN[n][2]} bis {_tempo(spur[n]):.0f}° je Sekunde" for n in self.ids)
+            self.fertig(None, grund is None, grund or text, "gesten_tempo")
+
     def _los(self, n, start, weg, dauer, op, **mehr):
         ende = start + weg * G.SCHRITTE_JE_GRAD
         if not 0 <= ende <= 4095: return {"ok": False, "fehler": ENDE_GRUND}
@@ -173,12 +252,7 @@ class JetsonGelenke:
         except Exception as e:
             grund = f"{type(e).__name__}: {e}"[:120]
         finally:
-            for _ in range(5):                         # stromlos muss gelingen, sonst bliebe Kraft auf dem Gelenk
-                try:
-                    with self.g.bl:
-                        if b.schreiben(sid, R_DREHMOMENT, [0]): break
-                except Exception: pass
-                self.schlafen(0.05)
-            else: grund = "Servo lässt sich nicht stromlos schalten, bitte Not-Aus ziehen"
+            self.schlafen(0.05)                        # letztes Ziel erst ankommen lassen, dann abschalten
+            if not self._kraft_weg(sid): grund = KRAFT_BLEIBT      # stromlos muss gelingen, sonst bliebe Kraft auf dem Gelenk
             self.frei.release()
             self.fertig(n, grund is None, grund, op)

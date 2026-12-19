@@ -56,6 +56,11 @@ TAKT_HZ = 30.0
 # kaputt“). Vorher 60 °/s ohne Rampe: jeder neue Schritt sprang sofort auf volles Tempo.
 TEMPO_GRAD_S = 30.0                # MESSEN: schnellste Kopfbewegung beim Folgen (vorher 60)
 MITTE_GRAD_S = 15.0                # Tempo beim Fahren in die Grundhaltung (vorher 20)
+IST_LESEN_S = 1.0
+IST_WARN_GRAD, IST_WARN_S = 4.0, 10.0   # weicht ein Gelenk mehr ab (Durchhängen unter Last, falsche Null), ins Protokoll, höchstens alle 10 s
+LAUF_FAHRT_GRAD_S = 30.0           # Hals hinten → Laufstellung beim Vorbereiten/Laufen ( 20:57, vorher 15)
+# Balancieren (Laufsteuerung art „balancieren“ und das „auslaufen“ danach): Hals wie im Stand (hinten, Nicken gleicht aus), keine
+# Halsfahrt beim Losbalancieren (Zwilling knie31l, +25 mm Schwerpunkt vorn: 0/12 Stürze; mit Fahrt 15° → 0° 10/12). Gehen: Hals 0°.
 BESCHL_GRAD_S2 = 120.0             # MESSEN: Anfahren/Bremsen; volles Tempo nach 0,25 s
 # Nicken und Kopfschütteln nur als Antwort:
 # Gelenk, Ausschlag (°), Dauer je Mal (s), wie oft. Spitzentempo π·A/T bzw. 2π·A/T bleibt unter TEMPO_GRAD_S. MESSEN
@@ -81,7 +86,7 @@ ZIEL_OHNE_GESICHT_S = 3.0          # so alt darf ein Mensch/Tier aus der Gegenst
 LAUF_BLICK = 15.0                  # Grad Kopf drehen je rad/s Drehen beim Laufen (schaut in die Kurve). MESSEN
 LAUF_BLICK_MAX = 15.0
 GRENZE_NAH = 1.0                   # Grad: so nah an der Grenze gilt der Kopf als „ganz gedreht“
-LAUF_NICK = -10.0                  # Grad: beim Laufen etwas nach unten (Boden vor den Füßen). MESSEN
+LAUF_NICK = 0.0
 UMSCHAUEN_NACH = 8.0               # s ohne Mensch/Tier, dann umschauen
 UMSCHAUEN_PAUSE = (4.0, 10.0)      # s zwischen zwei Blicken (zufällig)
 UMSCHAUEN_HALTEN = (1.2, 2.5)      # s, die er auf eine Stelle schaut
@@ -230,6 +235,9 @@ class Hals:
         self.start_t = uhr()
         self.melden = None                             # f(Stellung in rad) nach jedem Schritt: gestik_anschluss meldet sie dem Rückenmark
         self.laeuft = lambda: None                    # beim Laufen: Drehrate wz (rad/s), sonst None (gespraech setzt das, sobald es Laufbefehle gibt)
+        self.lauf_art = lambda: None                  # Laufsteuerung.art (gestik_anschluss): unterscheidet Balancieren vom Gehen
+        self._bal = False                             # zuletzt balanciert (gilt fürs „auslaufen“ danach weiter)
+        self.ist_echt, self.echt_t, self.echt_warn_t = None, -1e9, -1e9   # zuletzt gelesene echte Stellung (Grad) und wann
         self.drehen = 0.0                              # so weit (Grad, + = links) müsste sich der Körper drehen, damit er die Person ansieht
         self.drehen_gemeldet = False
         self.zufall = random.Random()
@@ -303,13 +311,26 @@ class Hals:
         """Grenzen je Gelenk jetzt: eingerichtet bzw. halber Bereich, Hals vorn, beim Gehen Hals fest und Rollen ±LAUF_ROLL_MAX."""
         g = self.grenzen
         if self.laeuft() is not None:
-            lh_ = self.hals_grund(True)
+            lh_ = self.hals_grund()                    # Gehen: Laufstellung; Balancieren: Hals wie im Stand
             g = dict(g, neck_pitch=(lh_, lh_), head_roll=(max(g["head_roll"][0], -LAUF_ROLL_MAX), min(g["head_roll"][1], LAUF_ROLL_MAX)))
         return g
 
+    def balanciert(self):
+        """Laufsteuerung balanciert (oder läuft danach aus): Kopf wie im Stand. Über laeuft() allein ist das vom Gehen mit Knüppel in
+        der Mitte nicht zu unterscheiden, darum fragt der Hals die Laufsteuerung."""
+        try: a = self.lauf_art()
+        except Exception: a = None
+        if a == "balancieren": self._bal = True
+        elif a != "auslaufen": self._bal = False
+        return self._bal
+
+    def gehen_jetzt(self):
+        """Gehen im Sinne der Kopfhaltung: Rückenmark/Laufbefehl „walk“ und nicht Balancieren."""
+        return self.laeuft() is not None and not self.balanciert()
+
     def hals_grund(self, gehen=None):
-        """Halswinkel der Grundhaltung jetzt: im Stand hinten (HALS_HINTEN), beim Gehen LAUF_HALS (bis LAUF_HALS_HINTEN)."""
-        gehen = (self.laeuft() is not None) if gehen is None else gehen
+        """Halswinkel der Grundhaltung jetzt: im Stand und beim Balancieren hinten (HALS_HINTEN), beim Gehen LAUF_HALS (bis LAUF_HALS_HINTEN)."""
+        gehen = self.gehen_jetzt() if gehen is None else gehen
         hinten = max(0.0, self.grenzen["neck_pitch"][1]) if getattr(self, "hals_hinten_ok", False) else 0.0
         if gehen: return hinten if LAUF_HALS_HINTEN else LAUF_HALS
         return hinten
@@ -346,7 +367,7 @@ class Hals:
         if schnell > BEWEGT_GRAD_S: self.bewegt_t = self.uhr()
         if self.an and neu != self.ist: self._schreiben(neu)
         self.ist = neu
-        if self.an and self.melden: self.melden(self.stellung())      # nur mit Drehmoment: sonst weiß niemand, wo der Kopf hängt
+        if self.an and self.melden: self.melden(self.meldung())       # nur mit Drehmoment: sonst weiß niemand, wo der Kopf hängt
         return neu
 
     def folgen(self, gesicht, jetzt, umschauen=True):
@@ -381,7 +402,7 @@ class Hals:
         if wz is not None:                             # beim Laufen: dorthin schauen, wohin er läuft, etwas zum Boden
             self.drehen, self.blick, self.lern_alt = 0.0, None, None
             self._mitte(self.lauf_nick(), max(-LAUF_BLICK_MAX, min(LAUF_BLICK_MAX, LAUF_BLICK * float(wz))), 0.0)
-            return MITTE_GRAD_S
+            return MITTE_GRAD_S if self.balanciert() else LAUF_FAHRT_GRAD_S
         if gesicht is not None:
             self.blick, self.naechster_blick = None, None
             self.gesicht_t = jetzt
@@ -509,9 +530,40 @@ class Hals:
         """Hat sich der Kopf eben schnell bewegt? (sehen.py: Bild ändert sich dann durch Momo selbst)."""
         return self.uhr() - self.bewegt_t < 0.4
 
+    def echt_lesen(self, jetzt=None):
+        """Echte Stellung der Servos lesen (nur zum Anzeigen und Melden, das Soll bleibt). Kopf ging beim
+        Balancieren nicht nach oben, das Ist war unsichtbar (gelesen wurde nur beim Einschalten). → dict oder None."""
+        jetzt = self.uhr() if jetzt is None else jetzt
+        try: e = self._lesen()
+        except Exception as x: e = None; print("  Hals: Ist lesen:", repr(x)[:80], flush=True)
+        self.echt_t = jetzt
+        if e is None: self.ist_echt = None; return None
+        self.ist_echt = e
+        ab = {n: e[n] - self.ist[n] for n in G.HALS}
+        n_ = max(ab, key=lambda k: abs(ab[k]))
+        if abs(ab[n_]) > IST_WARN_GRAD and jetzt - self.echt_warn_t >= IST_WARN_S:
+            self.echt_warn_t = jetzt
+            print("  Hals: Ist weicht vom Soll ab: " + ", ".join(f"{G.BAUPLAN[n][2] if n in G.BAUPLAN else n} Soll {self.ist[n]:+.1f}° Ist {e[n]:+.1f}°"
+                                                              for n in G.HALS if abs(ab[n]) > 1.0), flush=True)
+        return e
+
+    def soll_ist(self):
+        """Für das Dashboard: je Gelenk Soll (was der Takt schreibt) und Ist (zuletzt gelesen), Grad, und wie alt das Ist ist (s)."""
+        e = self.ist_echt or {}
+        return {"gelenke": {n: {"soll": round(self.ist[n], 1), "ist": None if n not in e else round(e[n], 1)} for n in G.HALS},
+                "alter_s": None if self.ist_echt is None else round(self.uhr() - self.echt_t, 1)}
+
     def stellung(self):
-        """Gelenkwinkel in rad (für die Kopf-Meldung ans Rückenmark)."""
+        """Gelenkwinkel in rad (echte Winkel)."""
         return {n: math.radians(self.ist[n]) for n in G.HALS}
+
+    def meldung(self):
+        """Kopf-Meldung ans Rückenmark (rad): Hals hinten als Null (Lauf-Policy knie31l). h = max(0, Hals);
+        gemeldet Hals − h und Nicken + h, Drehen und Rollen unverändert. Steht der Hals hinten und der Kopf schaut geradeaus, meldet er 0/0.
+        Servos und Grenzen rechnen weiter mit den echten Winkeln (stellung)."""
+        h = max(0.0, self.ist["neck_pitch"])
+        w = dict(self.ist, neck_pitch=self.ist["neck_pitch"] - h, head_pitch=self.ist["head_pitch"] + h)
+        return {n: math.radians(w[n]) for n in G.HALS}
 
     def starten(self, gesicht_quelle, folgen_an=lambda: True):
         """Faden: TAKT_HZ-mal je Sekunde Gesicht holen, Ziel setzen, einen Schritt fahren."""
@@ -527,6 +579,7 @@ class Hals:
                         if not self.werk:
                             tempo = self.folgen(gesicht_quelle() if an_ else None, jetzt, umschauen=an_)
                             self.schritt(dt, tempo)
+                            if self.an and jetzt - self.echt_t >= IST_LESEN_S: self.echt_lesen(jetzt)
                 except Exception as e:
                     print("  Hals:", repr(e)[:100], flush=True); time.sleep(1.0)
                 time.sleep(max(0.0, 1.0 / TAKT_HZ - (self.uhr() - jetzt)))

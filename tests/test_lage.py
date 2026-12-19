@@ -267,7 +267,7 @@ def bewegung():
     r = w.aktion("ort", {"ort": "boden"}); z = w.zustand()
     check("Auf dem Boden: umgekehrt, ebenfalls ohne Neustart", r["ok"] and z["ort"] == "boden" and hw.k["hochgehoben_halt"] is True and einstellungen.wert("im_staender") is False and lt.neustarts == n, (r, z["ort"]))
     r = w.aktion("speichern", {"werte": {"mitschrift": True}}); f = {x["name"]: x for x in w.zustand()["felder"]}["mitschrift"]
-    check("Läufe mitschreiben: ab Werk aus, gilt sofort, ohne Neustart", f["vorgabe"] is False and r.get("sofort") and hw.k["mitschrift"] is True and lt.neustarts == n, (r, f))
+    check("Läufe mitschreiben: ab Werk an, gilt sofort, ohne Neustart", f["vorgabe"] is True and r.get("sofort") and hw.k["mitschrift"] is True and lt.neustarts == n, (r, f))
     lt.modus = "walk"; r = w.aktion("ort", {"ort": "staender"})
     check("beim Laufen abgelehnt, nichts halb umgestellt", not r["ok"] and einstellungen.wert("im_staender") is False and hw.k["hochgehoben_halt"] is True, r)
     R.E.SOFORT, sofort = (), R.E.SOFORT; lt.modus = "stand"; r = w.aktion("ort", {"ort": "staender"})

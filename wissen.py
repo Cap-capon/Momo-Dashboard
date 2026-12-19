@@ -5,14 +5,14 @@ Alles Grundlegende (hören, denken, sprechen, sehen, Menschen erkennen) läuft l
 (Briefing M7). Hinaus geht immer nur die Sachfrage bzw. der Suchbegriff: bekannte Namen werden vorher ersetzt,
 kein Gedächtnis, kein Gesprächsverlauf, keine Bilder, keine Stimme.
 
-Einrichten mit grosshirn_einrichten.sh (Token unsichtbar, Dateien nur für momo lesbar):
+Einrichten im Dashboard (Einstellungen, Großes Gehirn) oder mit grosshirn_einrichten.sh (Token unsichtbar, Dateien nur für momo lesbar):
   /opt/momo/wissen/llm_<name>.env   NAME, TYP=openai|anthropic, URL, MODELL, TOKEN, PRIO (kleiner = zuerst), TIMEOUT
      openai    = alles OpenAI-kompatible: vLLM/Ollama auf der Workstation, OpenAI, Mistral, OpenRouter, Groq …
      anthropic = Claude über api.anthropic.com
   /opt/momo/wissen/suche.env        TYP=searxng (URL, ohne Konto, z. B. auf der Workstation) | brave (TOKEN)
   /opt/momo/grosshirn.env           ältere Form (eine Workstation), wird weiter gelesen
 """
-import glob, html, json, os, re, time, urllib.parse, urllib.request
+import glob, html, json, os, re, time, urllib.error, urllib.parse, urllib.request
 
 ORDNER = "/opt/momo/wissen"
 ALT = "/opt/momo/grosshirn.env"
@@ -62,28 +62,104 @@ def schwaerzen(text, namen):
     return text
 
 
+# Fremde Anbieter: bekommen nie mehr als die geschwärzte Sachfrage (kein EIGEN=1 möglich, einstellungen.gehirn_speichern).
+ANBIETER = {"api.anthropic.com": "Claude (Anthropic)", "api.openai.com": "OpenAI", "openrouter.ai": "OpenRouter", "inference.de-txl.ionos.com": "IONOS"}
+VARIANTE = {}                   # (Adresse, Modell) → die Form der Anfrage, die dieser Zugang angenommen hat
+VIEL = 4000                     # Platz für Modelle, die vor der Antwort nachdenken (das Nachdenken zählt bei max_tokens mit)
+
+
+def anbieter(url):
+    """Name des fremden Anbieters hinter der Adresse, sonst ""."""
+    host = (urllib.parse.urlsplit(url or "").hostname or "").lower()
+    return next((n for h, n in ANBIETER.items() if host == h or host.endswith("." + h)), "")
+
+
+def basis(url):
+    url = (url or "").strip().rstrip("/")
+    return url[:-3] if url.endswith("/v1") else url
+
+
+def typ_fuer(url, sonst="openai"):
+    return "anthropic" if anbieter(url) == ANBIETER["api.anthropic.com"] else sonst
+
+
+def kopf_fuer(typ, token):
+    kopf = {"Content-Type": "application/json", "User-Agent": "Momo/1.0"}
+    if typ == "anthropic": kopf.update({"x-api-key": token or "", "anthropic-version": "2023-06-01"})
+    elif token: kopf["Authorization"] = "Bearer " + token
+    return kopf
+
+
+def modelle(url, typ="openai", token="", timeout=8):
+    """Fragt einen Zugang nach seinen Modellen (/v1/models). Anthropic liefert ohne limit nur 20."""
+    url = basis(url) + "/v1/models" + ("?limit=1000" if typ == "anthropic" else "")
+    with urllib.request.urlopen(urllib.request.Request(url, headers=kopf_fuer(typ, token)), timeout=timeout) as r:
+        return [str(m["id"]) for m in json.loads(r.read().decode()).get("data", []) if m.get("id")]
+
+
+def fehlertext(e):
+    """Ein Satz für den Menschen. Bei 401/403 ohne den Text des Anbieters: der kann Teile des Schlüssels enthalten."""
+    if not isinstance(e, urllib.error.HTTPError): return f"{type(e).__name__}: {str(e)[:120]}" if str(e) else type(e).__name__
+    fest = {401: "Der Anbieter lehnt den Schlüssel ab (401).", 402: "Beim Anbieter fehlt Guthaben (402).", 403: "Kein Zugriff mit diesem Schlüssel (403).",
+            404: "Modell oder Adresse gibt es dort nicht (404).", 429: "Zu viele Anfragen oder Guthaben aufgebraucht (429)."}
+    if e.code in fest: return fest[e.code]
+    grund = getattr(e, "grund", "")
+    return f"Der Server antwortet mit Fehler {e.code}" + (f": {grund}" if grund else ".")
+
+
 def _post(url, daten, kopf, timeout):
-    req = urllib.request.Request(url, data=json.dumps(daten).encode(), headers={"Content-Type": "application/json", **kopf})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    req = urllib.request.Request(url, data=json.dumps(daten).encode(), headers=kopf)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            roh = e.read(2000).decode("utf-8", "replace")
+            try: f = json.loads(roh)["error"]; roh = f["message"] if isinstance(f, dict) else str(f)
+            except (ValueError, KeyError, TypeError): pass
+            e.grund = " ".join(str(roh).split())[:160]
+        except Exception: e.grund = ""
+        raise
+
+
+def _formen(q, system, frage, max_tokens):
+    """Die Anfrage in den Formen, die es bei den Anbietern gibt, die wahrscheinlichste zuerst. Lehnt einer Felder ab (400/422), kommt die nächste."""
+    if q.get("TYP", "openai") == "anthropic":
+        b = {"model": q["MODELL"], "max_tokens": VIEL, "system": system, "messages": [{"role": "user", "content": frage}]}
+        return [dict(b, output_config={"effort": "low"}), b]        # ältere Modelle (Haiku 4.5) kennen effort nicht
+    b = {"model": q["MODELL"], "messages": [{"role": "system", "content": system}, {"role": "user", "content": frage}]}
+    alt = dict(b, temperature=0.3, max_tokens=max_tokens)
+    neu = dict(b, max_completion_tokens=VIEL)                       # neuere OpenAI-Modelle: kein max_tokens, keine eigene temperature
+    if anbieter(q["URL"]) == "OpenAI": return [neu, dict(b, max_tokens=VIEL), b]
+    return [dict(alt, chat_template_kwargs={"enable_thinking": False}), alt, neu, b]
 
 
 def _llm(q, frage, system, max_tokens=500):
-    t = float(q.get("TIMEOUT", 25))
-    if q.get("TYP", "openai") == "anthropic":
-        d = _post(q["URL"].rstrip("/") + "/v1/messages",
-                  {"model": q["MODELL"], "max_tokens": max_tokens, "system": system,
-                   "messages": [{"role": "user", "content": frage}]},
-                  {"x-api-key": q.get("TOKEN", ""), "anthropic-version": "2023-06-01"}, t)
-        txt = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
-    else:
-        kopf = {"Authorization": "Bearer " + q["TOKEN"]} if q.get("TOKEN") else {}
-        d = _post(q["URL"].rstrip("/") + "/v1/chat/completions",
-                  {"model": q["MODELL"], "temperature": 0.3, "max_tokens": max_tokens,
-                   "chat_template_kwargs": {"enable_thinking": False},
-                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": frage}]}, kopf, t)
-        txt = d["choices"][0]["message"].get("content") or ""
-    return re.sub(r"<think>.*?</think>", "", txt, flags=re.S).strip()
+    typ, schluessel = q.get("TYP", "openai"), (q["URL"], q["MODELL"])
+    ende = time.monotonic() + float(q.get("TIMEOUT", 25))
+    url = basis(q["URL"]) + ("/v1/messages" if typ == "anthropic" else "/v1/chat/completions")
+    formen, n, viel = _formen(q, system, frage, max_tokens), *VARIANTE.get(schluessel, (0, False))
+    while True:
+        rest = ende - time.monotonic()
+        if rest <= 0: raise TimeoutError("keine Antwort in der erlaubten Zeit")
+        body = dict(formen[n])
+        if viel and "max_tokens" in body: body["max_tokens"] = VIEL
+        try:
+            d = _post(url, body, kopf_fuer(typ, q.get("TOKEN")), rest)
+        except urllib.error.HTTPError as e:
+            if e.code not in (400, 422) or n + 1 >= len(formen): raise
+            n += 1; continue
+        if typ == "anthropic":
+            if d.get("stop_reason") == "refusal": raise RuntimeError("Der Anbieter lehnt die Frage ab")
+            txt, schluss = "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text"), d.get("stop_reason")
+        else:
+            w = d["choices"][0]
+            txt, schluss = w["message"].get("content") or "", w.get("finish_reason")
+        txt = re.sub(r"<think>.*?(</think>|\Z)", "", txt, flags=re.S).strip()
+        if not txt and schluss == "length" and not viel and body.get("max_tokens", VIEL) < VIEL:
+            viel = True; continue                                  # alles fürs Nachdenken verbraucht: einmal mit mehr Platz
+        if txt: VARIANTE[schluessel] = (n, viel)
+        return txt
 
 
 def fragen(frage, namen=(), system=SYSTEM_FRAGE):
@@ -97,7 +173,7 @@ def fragen(frage, namen=(), system=SYSTEM_FRAGE):
             print(f"  Großes Gehirn {q.get('NAME')} ({time.monotonic() - t:.1f} s): {frage!r} → {a[:100]!r}")
             if a: return a[:1500], q.get("NAME")
         except Exception as e:
-            print(f"  Großes Gehirn {q.get('NAME')} nicht erreichbar: {repr(e)[:140]}")
+            print(f"  Großes Gehirn {q.get('NAME')} antwortet nicht: {fehlertext(e)}")
     # ohne „das große Gehirn“ im Text: das Sprachmodell erzählte es sonst weiter
     return "Dazu gibt es gerade keine Auskunft. Sag ehrlich, dass du es nicht genau weißt, ohne zu erklären, warum.", None
 

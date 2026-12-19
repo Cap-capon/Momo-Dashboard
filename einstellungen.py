@@ -17,6 +17,7 @@ WLAN: zeigt die sichtbaren Netze (nmcli) und verbindet über die sudo-Regel aus 
 Nur über Tailscale und nach Anmeldung erreichbar (momo_blick.py). Jede Änderung steht im Protokoll, ohne Geheimnisse.
 """
 import glob, json, os, re, subprocess, threading, time, urllib.request, urllib.error
+import wissen
 
 ORDNER = os.environ.get("MOMO_WISSEN", "/opt/momo/wissen")
 DATEI = os.path.join(ORDNER, "einstellungen.json")
@@ -126,15 +127,20 @@ def gehirne():
 
 def gehirn_speichern(name, url, modell, token="", eigen=False):
     name, url, modell, token = (name or "").strip().lower(), (url or "").strip().rstrip("/"), (modell or "").strip(), (token or "").strip()
-    if url.endswith("/v1"): url = url[:-3]
+    url = wissen.basis(url)
     if not re.fullmatch(r"[a-z0-9_]{2,24}", name): return "Kurzname: 2 bis 24 Zeichen, nur Kleinbuchstaben, Ziffern, Unterstrich."
     if not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url): return "Adresse: http://… oder https://…"
     if not modell or len(modell) > 120 or re.search(r"\s", modell): return "Modellname fehlt oder enthält Leerzeichen."
     if len(token) > 600 or re.search(r"\s", token): return "Der Token enthält Leerzeichen oder ist zu lang."
     pfad = os.path.join(ORDNER, f"llm_{name}.env")
     alt = _env(pfad)
+    fremd, gleich = wissen.anbieter(url), alt.get("URL", "") == url
+    if fremd and eigen: return f"{fremd} ist ein fremder Anbieter. Bitte „eigener Server“ ausschalten, sonst gingen Gedächtnis und Namen dorthin."
+    if fremd and not url.startswith("https://"): return f"{fremd} nur über https://, sonst ginge der Schlüssel offen durchs Netz."
+    if not token and alt.get("TOKEN") and not gleich: return "Neue Adresse: bitte den Schlüssel dafür eingeben. Der gespeicherte gehört zur bisherigen Adresse."
     token = token or alt.get("TOKEN", "")
-    text = f"NAME={name}\nTYP={alt.get('TYP', 'openai')}\nURL={url}\nMODELL={modell}\nTOKEN={token}\nPRIO={alt.get('PRIO', '10')}\nTIMEOUT={alt.get('TIMEOUT', '25')}\nEIGEN={'1' if eigen else '0'}\n"
+    typ = wissen.typ_fuer(url, alt.get("TYP", "openai") if gleich else "openai")
+    text = f"NAME={name}\nTYP={typ}\nURL={url}\nMODELL={modell}\nTOKEN={token}\nPRIO={alt.get('PRIO', '50' if fremd else '10')}\nTIMEOUT={alt.get('TIMEOUT', '25')}\nEIGEN={'1' if eigen else '0'}\n"
     try:
         fd = os.open(pfad + ".neu", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(text)
@@ -148,17 +154,14 @@ def gehirn_speichern(name, url, modell, token="", eigen=False):
 def gehirn_modelle(url, token="", name=""):
     """Fragt die Adresse nach ihren Modellen (/v1/models). Ohne Token gilt der gespeicherte des Zugangs `name`.
     → {"modelle": [...], "fehler": ""}"""
-    url = (url or "").strip().rstrip("/")
-    if url.endswith("/v1"): url = url[:-3]
+    url = wissen.basis(url)
     if not re.fullmatch(r"https?://[^\s/]+(/[^\s]*)?", url): return {"modelle": [], "fehler": "Adresse: http://… oder https://…"}
     token = (token or "").strip()
-    if not token and re.fullmatch(r"[a-z0-9_]{2,24}", name or ""): token = _env(os.path.join(ORDNER, f"llm_{name}.env")).get("TOKEN", "")
-    kopf = {"User-Agent": "Momo/1.0"}
-    if token: kopf["Authorization"] = "Bearer " + token
+    alt = _env(os.path.join(ORDNER, f"llm_{name}.env")) if re.fullmatch(r"[a-z0-9_]{2,24}", name or "") else {}
+    gleich = alt.get("URL", "") == url
+    if not token and gleich: token = alt.get("TOKEN", "")          # nie den Schlüssel eines Zugangs an eine andere Adresse schicken
     try:
-        with urllib.request.urlopen(urllib.request.Request(url + "/v1/models", headers=kopf), timeout=8) as r:
-            d = json.loads(r.read().decode())
-        return {"modelle": sorted(str(m.get("id", "")) for m in d.get("data", []) if m.get("id"))[:60], "fehler": ""}
+        return {"modelle": sorted(wissen.modelle(url, wissen.typ_fuer(url, alt.get("TYP", "openai") if gleich else "openai"), token))[:1000], "fehler": ""}
     except urllib.error.HTTPError as e:
         return {"modelle": [], "fehler": {401: "Der Server lehnt den Token ab (401).", 403: "Kein Zugriff mit diesem Token (403).", 404: "Unter dieser Adresse gibt es kein /v1/models (404)."}.get(e.code, f"Der Server antwortet mit Fehler {e.code}.")}
     except Exception as e:
@@ -308,21 +311,15 @@ def gehirn_test(name):
     """Fragt den Zugang nach seinen Modellen und stellt eine kurze Frage. → {"ok", "modelle", "antwort", "sekunden", "fehler"}"""
     d = _env(os.path.join(ORDNER, f"llm_{name}.env")) if re.fullmatch(r"[a-z0-9_]{2,24}", name or "") else {}
     if not d.get("URL"): return {"ok": False, "fehler": "Unbekannter Zugang."}
-    if d.get("TYP", "openai") != "openai": return {"ok": False, "fehler": "Der Test geht nur für OpenAI-kompatible Zugänge."}
-    kopf = {"Content-Type": "application/json", "User-Agent": "Momo/1.0"}
-    if d.get("TOKEN"): kopf["Authorization"] = "Bearer " + d["TOKEN"]
     raus = {"ok": False, "modelle": [], "antwort": "", "sekunden": None, "fehler": ""}
     try:
-        with urllib.request.urlopen(urllib.request.Request(d["URL"] + "/v1/models", headers=kopf), timeout=8) as r:
-            raus["modelle"] = [m.get("id", "") for m in json.loads(r.read().decode()).get("data", [])][:30]
+        raus["modelle"] = wissen.modelle(d["URL"], d.get("TYP", "openai"), d.get("TOKEN", ""))
         t = time.monotonic()
-        body = json.dumps({"model": d.get("MODELL"), "max_tokens": 60, "chat_template_kwargs": {"enable_thinking": False},
-                           "messages": [{"role": "user", "content": "Antworte nur mit dem Wort: bereit"}]}).encode()
-        with urllib.request.urlopen(urllib.request.Request(d["URL"] + "/v1/chat/completions", data=body, headers=kopf), timeout=20) as r:
-            raus["antwort"] = (json.loads(r.read().decode())["choices"][0]["message"].get("content") or "").strip()[:80]
-        raus["sekunden"] = round(time.monotonic() - t, 2); raus["ok"] = True
+        raus["antwort"] = wissen._llm(d, "Antworte nur mit dem Wort: bereit", wissen.SYSTEM_FRAGE)[:80]      # derselbe Weg wie im Gespräch
+        raus["sekunden"] = round(time.monotonic() - t, 2); raus["ok"] = bool(raus["antwort"])
+        if not raus["ok"]: raus["fehler"] = "Der Zugang antwortet, aber ohne Text. Bitte ein anderes Modell wählen."
     except Exception as e:
-        raus["fehler"] = f"{type(e).__name__}: {str(e)[:120]}"
+        raus["fehler"] = wissen.fehlertext(e)
     return raus
 
 
@@ -447,10 +444,12 @@ details.klapp>summary small{color:var(--leise);font-size:13px;font-weight:400;fl
 <details class="karte klapp" id="k-gehirn"><summary><h2>Großes Gehirn und andere Sprachmodelle</h2><small id="kz-gehirn"></small></summary>
  <div class="liste" id="gl"></div>
  <div class="z" style="margin-top:8px"><label for="g-name">Kurzname</label><input type="text" id="g-name" placeholder="z. B. rtx6000" maxlength="24" spellcheck="false"></div>
- <div class="z"><label for="g-url">Adresse<small>OpenAI-kompatibel, ohne /v1</small></label><input type="text" id="g-url" placeholder="https://ai.example.de" spellcheck="false"></div>
+ <div class="z"><label for="g-anb">Anbieter<small>Trägt die Adresse ein. Den Schlüssel bekommst du beim Anbieter; die Nutzung kostet dort meist Geld.</small></label>
+  <select id="g-anb"><option value="">eigener Server oder anderer Anbieter</option><option value="https://api.anthropic.com">Claude (Anthropic)</option><option value="https://api.openai.com">OpenAI</option><option value="https://openai.inference.de-txl.ionos.com">IONOS</option><option value="https://openrouter.ai/api">OpenRouter</option></select></div>
+ <div class="z"><label for="g-url">Adresse<small>Claude oder OpenAI-kompatibel, ohne /v1</small></label><input type="text" id="g-url" placeholder="https://ai.example.de" spellcheck="false"></div>
  <div class="z"><label for="g-token">Token<small>Der Schlüssel für diese Adresse. Leer lassen = den gespeicherten behalten.</small></label>
   <div><div class="reihe"><input type="password" id="g-token" autocomplete="off" spellcheck="false"><button type="button" id="g-zeig" aria-pressed="false" title="Token anzeigen oder verbergen">Anzeigen</button></div></div></div>
- <div class="z"><label for="g-modell">Modell<small>„Modelle abrufen“ fragt die Adresse, welche Modelle es dort gibt. Eines anklicken oder den Namen eintippen.</small></label>
+ <div class="z"><label for="g-modell">Modell<small>„Modelle abrufen“ fragt die Adresse, welche Modelle es dort gibt. Eines anklicken oder den Namen eintippen; beim Tippen wird die Liste kürzer.</small></label>
   <div><div class="reihe"><input type="text" id="g-modell" placeholder="qwen3.8-27b-long" spellcheck="false"><button type="button" id="g-holen">Modelle abrufen</button></div><div class="wahl" id="g-wahl"></div></div></div>
  <div class="z"><div class="l">Eigener Server<small>Nur dann denkt Momo darüber und schickt Lage, Gedächtnis und Namen mit. Fremde Anbieter bekommen nur die Sachfrage.</small></div><label class="schalter" style="padding-top:5px"><input type="checkbox" id="g-eigen"><span>ja, eigener Server</span></label></div>
  <div class="knoepfe"><button id="g-s" class="haupt">Zugang speichern</button><span class="meld" id="g-m"></span></div>
@@ -557,7 +556,7 @@ function zeigen(d){D=d;try{kurzZeilen(d);kontenZeigen(d);}catch(e){}try{sichZeig
  d.gehirne.forEach(g=>{const z=el('div'),n=el('span','n');n.appendChild(el('b','',g.name));n.appendChild(el('small','','  '+g.modell+' · '+g.url+' · Token '+(g.token?(g.token_ende?'endet auf …'+g.token_ende:'gesetzt'):'leer')));z.appendChild(n);
   z.appendChild(el('span','marke '+(g.eigen?'an':'aus'),g.eigen?'eigener Server':'fremd'));
   const t=el('button','','Testen');t.onclick=()=>{t.disabled=true;meld('g-m','Teste '+g.name+' …',true);post('gehirn_test',{name:g.name}).then(r=>{t.disabled=false;meld('g-m',r.ok?g.name+': „'+r.antwort+'“ in '+String(r.sekunden).replace('.',',')+' s · '+r.modelle.length+' Modelle':g.name+': '+r.fehler,r.ok);});};z.appendChild(t);
-  const b=el('button','','Bearbeiten');b.onclick=()=>{$('g-name').value=g.name;$('g-url').value=g.url;$('g-modell').value=g.modell;$('g-eigen').checked=g.eigen;$('g-token').value='';$('g-token').type='password';$('g-zeig').textContent='Anzeigen';$('g-zeig').setAttribute('aria-pressed','false');$('g-token').placeholder=g.token?'gespeichert'+(g.token_ende?' (endet auf …'+g.token_ende+')':''):'';$('g-wahl').textContent='';$('g-url').focus();};z.appendChild(b);
+  const b=el('button','','Bearbeiten');b.onclick=()=>{$('g-name').value=g.name;$('g-url').value=g.url;$('g-modell').value=g.modell;$('g-eigen').checked=g.eigen;anbieterZeigen();$('g-token').value='';$('g-token').type='password';$('g-zeig').textContent='Anzeigen';$('g-zeig').setAttribute('aria-pressed','false');$('g-token').placeholder=g.token?'gespeichert'+(g.token_ende?' (endet auf …'+g.token_ende+')':''):'';$('g-wahl').textContent='';$('g-url').focus();};z.appendChild(b);
   const w=el('button','rot','Entfernen');w.onclick=()=>{if(confirm('Zugang '+g.name+' entfernen?'))post('gehirn_weg',{name:g.name}).then(r=>{meld('g-m',r.fehler||'Entfernt. Gilt nach dem Neustart.',!r.fehler);laden();});};z.appendChild(w);gl.appendChild(z);});
  for(const k in d.werte){const f=$('w-'+k);if(!f||document.activeElement===f)continue;if(f.type==='checkbox')f.checked=!!d.werte[k];else f.value=d.werte[k];}
  const n=d.netz||{},w=n.wlan,ips=(n.schnittstellen||[]).filter(x=>x.ip&&x.ip!=='–').map(x=>x.art+' '+x.ip).join(' · ');
@@ -602,8 +601,17 @@ $('hf-weg').onclick=()=>{const k=$('hf-weg');if(k.dataset.sicher!=='1'){k.datase
 $('g-zeig').onclick=()=>{const f=$('g-token'),k=$('g-zeig'),an=f.type==='password';
  const um=()=>{f.type=an?'text':'password';k.textContent=an?'Verbergen':'Anzeigen';k.setAttribute('aria-pressed',an?'true':'false');};
  if(an&&!f.value&&$('g-name').value.trim())post('gehirn_token',{name:$('g-name').value.trim().toLowerCase()}).then(r=>{if(r.token)f.value=r.token;else meld('g-m',r.fehler||'Für diesen Zugang ist kein Token gespeichert.',false);um();});else um();};
-function modellwahl(liste){const w=$('g-wahl');w.textContent='';liste.forEach(m=>{const k=el('button','',m);k.type='button';k.setAttribute('aria-pressed',m===$('g-modell').value?'true':'false');
- k.onclick=()=>{$('g-modell').value=m;[...w.children].forEach(x=>x.setAttribute('aria-pressed',x===k?'true':'false'));};w.appendChild(k);});}
+let MODELLE=[];
+function modellwahl(liste){if(liste)MODELLE=liste;const w=$('g-wahl'),t=$('g-modell').value.trim().toLowerCase();w.textContent='';
+ const genau=MODELLE.some(m=>m.toLowerCase()===t),pass=MODELLE.filter(m=>!t||genau||m.toLowerCase().includes(t));
+ pass.slice(0,60).forEach(m=>{const k=el('button','',m);k.type='button';k.setAttribute('aria-pressed',m===$('g-modell').value?'true':'false');
+ k.onclick=()=>{$('g-modell').value=m;[...w.children].forEach(x=>x.setAttribute('aria-pressed',x===k?'true':'false'));};w.appendChild(k);});
+ if(pass.length>60)w.appendChild(el('small','','… und '+(pass.length-60)+' weitere. Einen Teil des Namens eintippen.'));}
+function anbieterZeigen(){const u=$('g-url').value.trim().replace(/\/+$/,'').replace(/\/v1$/,''),a=$('g-anb');a.value=[...a.options].some(o=>o.value===u)?u:'';$('g-eigen').disabled=!!a.value;if(a.value)$('g-eigen').checked=false;}
+$('g-modell').oninput=()=>modellwahl();
+$('g-url').oninput=()=>{MODELLE=[];modellwahl();anbieterZeigen();};
+$('g-anb').onchange=()=>{const a=$('g-anb');$('g-url').value=a.value;$('g-modell').value='';MODELLE=[];modellwahl();anbieterZeigen();
+ if(a.value&&!$('g-name').value.trim())$('g-name').value={'https://api.anthropic.com':'claude','https://api.openai.com':'openai','https://openrouter.ai/api':'openrouter'}[a.value]||'ionos';$('g-token').focus();};
 $('g-holen').onclick=()=>{meld('g-m','Frage '+($('g-url').value||'die Adresse')+' …',true);post('gehirn_modelle',{url:$('g-url').value,token:$('g-token').value,name:$('g-name').value.trim().toLowerCase()}).then(r=>{
  meld('g-m',r.fehler||r.modelle.length+' Modelle gefunden. Eines anklicken.',!r.fehler);modellwahl(r.modelle||[]);});};
 $('w-s').onclick=()=>{const w={};for(const k in D.werte){const f=$('w-'+k);if(f)w[k]=f.type==='checkbox'?f.checked:f.type==='number'?parseFloat(f.value):f.value;}post('werte',w).then(r=>{meld('w-m',r.fehler||'Gespeichert. Gilt nach dem Neustart.',!r.fehler);laden();

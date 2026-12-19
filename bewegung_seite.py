@@ -54,6 +54,7 @@ input[type=search]{width:220px}input.falsch{border-color:var(--krit)}
 .hinweis{padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:14px}
 .fehler-box{padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--krit) 12%,transparent);font-size:14px}
 details>summary{cursor:pointer;font-weight:600;font-size:16px}
+.gruppe>summary::after{content:"";width:8px;height:8px;margin:0 4px 4px auto;border:solid var(--leise);border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}.gruppe[open]>summary::after{transform:rotate(-135deg);margin-bottom:-4px}
 [hidden]{display:none!important}
 @media (max-width:720px){.kacheln{grid-template-columns:repeat(2,minmax(0,1fr))}.temps{grid-template-columns:repeat(2,minmax(0,1fr))}.zeile{grid-template-columns:1fr}.zeile .rechts{justify-content:flex-start}}
 @media (prefers-reduced-motion:reduce){.schalter span,.schalter span::after{transition:none}}
@@ -78,6 +79,10 @@ details>summary{cursor:pointer;font-weight:600;font-size:16px}
  <details class="mehr"><summary>Prüfablauf zum Auswerten</summary>
   <p class="leise">Momo läuft von selbst 25 Sekunden mit festen Befehlen: je 5 Sekunden stehen, hin, stehen, zurück, stehen. Zuerst im Ständer mit freien Füßen. Knüppel, jede Taste am Controller und „Anhalten“ brechen ab. „Laufen erlauben“ und „Läufe mitschreiben“ müssen an sein.</p>
   <div class="knoepfe"><button id="l_pa">A: vor und zurück</button><button id="l_pb">B: links und rechts</button><button id="l_pc">C: drehen</button></div></details>
+ <details class="mehr" id="l_mess"><summary>Servos vermessen</summary>
+  <p class="leise">Momo hängt im Ständer, beide Füße frei, Akku voll. „Im Ständer“ wählen, „Hinstellen“, dann einen Bereich starten. Er bewegt jedes Gelenk einzeln, die anderen halten still: Beine und Arme etwa drei Minuten, Kopf gut eine, Antennen eine halbe. Hände weg, rund um Kopf und Arme frei. Knüppel, jede Taste am Controller und „Anhalten“ brechen ab. Klemmt ein Gelenk, wird sein Bereich stromlos. Für die Beine muss „Läufe mitschreiben“ an sein.</p>
+  <div class="knoepfe"><button id="l_vermessen" data-mess="beine">Beine vermessen</button><button id="l_vkopf" data-mess="kopf">Kopf vermessen</button><button id="l_varme" data-mess="arme">Arme vermessen</button><button id="l_vantennen" data-mess="antennen">Antennen vermessen</button></div>
+  <ol class="leise" id="l_mess_liste" hidden></ol></details>
  <details class="mehr"><summary>So geht es Schritt für Schritt</summary><ol class="leise">
   <li><b>Im Ständer anfangen:</b> „Im Ständer“ wählen, Beine fast gestreckt, dann „Hinstellen“.</li>
   <li><b>Balancieren:</b> „Auf dem Boden“ wählen und Momo mit einem Seil sichern, vor allem gegen Umfallen nach hinten. „Hinstellen“, dann „Balancieren üben“. Nur leicht anstupsen, nach hinten am wenigsten.</li>
@@ -122,7 +127,7 @@ const GELENK={right_hip_yaw:'Hüfte drehen R',right_hip_roll:'Hüfte seitlich R'
 const MODUS={torque_off:'stromlos',stand:'steht',walk:'läuft',pause:'Pause',sit:'sitzt',crouch:'hockt'};
 const zahl=v=>v==null?'leer':(typeof v==='number'?String(+v.toFixed(3)).replace('.',','):Array.isArray(v)?v.map(zahl).join(' … '):v===true?'an':v===false?'aus':String(v));
 async function post(a,d){const r=await fetch('/bewegung/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})});return r.json();}
-function feld(f){return D.felder.find(x=>x.name===f);}
+function feld(f){return (D.felder||[]).find(x=>x.name===f);}
 function aktuell(f){return f.name in neu?(neu[f.name]&&neu[f.name].vorgabe?f.vorgabe:neu[f.name]):f.wert;}
 function eingabe(f){const s=f.schema,v=aktuell(f),id='e_'+f.name.replace(/\W/g,'_');
  if(s.art==='fest')return `<span class="zahl">${v==null?'aus':esc(zahl(v))}</span> <span class="marke">wie trainiert</span>`;
@@ -138,7 +143,7 @@ function zeileHtml(f){const offen=f.name in neu, geaendert=offen?!(neu[f.name]&&
   <div class="rechts">${offen?'<span class="marke offen">nicht gespeichert</span>':geaendert?'<span class="marke">geändert</span>':''}${eingabe(f)}<span class="einheit">${esc(f.einheit)}</span>
   ${geaendert&&s.art!=='achsen'&&s.art!=='fest'?`<button class="klein" data-vg="${f.name}" title="Zurück auf die Vorgabe">Vorgabe</button>`:''}</div>
   <div class="vg">Vorgabe ${esc(zahl(f.vorgabe))}${bereich}${f.wirksam!==undefined&&JSON.stringify(f.wirksam)!==JSON.stringify(f.wert)?` · gilt gerade noch: ${esc(zahl(f.wirksam))}`:''}</div></div>`;}
-const OBEN=['laufen_frei','stop_leitung','hochgehoben_halt'];      // stehen in „Momo steuern“, gelten sofort
+const OBEN=['laufen_frei','stop_leitung','hochgehoben_halt','mitschrift'];      // stehen in „Momo steuern“, gelten sofort
 function zeichnen(){if(!D)return;
  $('#fehler').hidden=D.verbunden;$('#fehler').textContent=D.fehler||'';
  $('#chip').textContent=D.verbunden?`Rückenmark ${D.fw} verbunden`:'nicht verbunden';$('#chip').className='chip'+(D.verbunden?' an':'');
@@ -197,8 +202,8 @@ async function neustartMit(aktion,daten){
  if(r.ok){neu={};await alles();}}
 $('#b_speichern').onclick=()=>neustartMit('speichern',{werte:neu});
 $('#b_neustart').onclick=()=>neustartMit('neustart',{});
-const LART={aus:'Beine aus',aufstehen:'Stellt sich hin',bereit:'Steht',vorbereiten:'Macht sich bereit',laufen:'Läuft',auslaufen:'Hält an',balancieren:'Balanciert'};
-const GEHT=['vorbereiten','laufen','auslaufen','balancieren'];
+const LART={aus:'Beine aus',aufstehen:'Stellt sich hin',bereit:'Steht',vorbereiten:'Macht sich bereit',laufen:'Läuft',auslaufen:'Hält an',balancieren:'Balanciert',vermessen:'Vermessung läuft'};
+const GEHT=['vorbereiten','laufen','auslaufen','balancieren','vermessen'];
 let LZ=null, meld=null;                    // meld: Antwort auf den letzten Druck, sonst überschreibt sie der nächste Puls
 const wirkt=n=>{const f=D&&D.felder&&feld(n);return f?f.wirksam:null;};
 const vNum=v=>String(v||'0').split('.').map(Number).reduce((a,x)=>a*1000+(x||0),0);
@@ -210,9 +215,19 @@ function fehltListe(l,s){const p=[],ort=D.ort,neu=(D.sofort||[]).length>0;
  if(!ort)p.push('Wähle, ob Momo im Ständer hängt oder auf dem Boden steht.');
  if(wirkt('laufen_frei')===false)p.push('Für Balancieren und Laufen „Laufen erlauben“ einschalten.');
  if(wirkt('stop_leitung')&&s.stop_meldet)p.push('Der Hindernis-Sensor vorn meldet „Hindernis“. Ist vorn frei: Kabel prüfen, oder ausschalten, wenn keiner eingebaut ist.');
+ const w=mitFehler();if(w||wirkt('mitschrift')===false)p.push(w?`<b>„Läufe mitschreiben“ hat sich selbst ausgeschaltet.</b> ${esc(w)}. Schalter wieder einschalten.`:'<b>Mitschrift ist aus.</b> Von diesem Versuch bleibt nichts zum Auswerten.');
+ if(D.ort==='boden'&&l.fuesse&&l.fuesse.length===2&&!l.fuesse.every(Boolean)&&l.modus!=='torque_off')p.push(`Kein Bodenkontakt: ${l.fuesse.some(Boolean)?(l.fuesse[0]?'rechter Fuß':'linker Fuß'):'beide Füße'}. ${l.fuesse.some(Boolean)?'':'Auf dem Boden hält er dann an. '}Steht er doch, die Fußschalter prüfen.`);
  if(s.nur_stehen)p.push('Das aufgespielte Paket kann nur stehen und balancieren, noch nicht laufen.');
  if(!l.controller)p.push('Zum Laufen fehlt der <a href="/controller">Controller</a>. Hinstellen und Balancieren gehen ohne.');
  return p;}
+const gelenkName=n=>(D&&D.gelenke_namen||{})[n]||n;
+const MESS={beine:'Beine',kopf:'Kopf',arme:'Arme',antennen:'Antennen'};
+function messungZeigen(l,steht,ohneBus){const m=l.messung,an=l.art==='vermessen',teil=m&&m.teil||'beine',L=$('#l_mess_liste');
+ document.querySelectorAll('[data-mess]').forEach(k=>{const t=k.dataset.mess,dies=an&&t===teil;if(!k.dataset.frage)k.textContent=dies?'Vermessung abbrechen':MESS[t]+' vermessen';
+  k.disabled=an?!dies:!steht||l.scharf||ohneBus||(t==='beine'?wirkt('mitschrift')!==true:D.ort!=='staender');});
+ const z=m?Object.entries(m.ergebnis||{}).map(([n,t])=>`<li>${esc(gelenkName(n))}: ${esc(t)}</li>`):[];if(an&&m&&m.gelenk)z.push(`<li>${esc(gelenkName(m.gelenk))}: läuft</li>`);
+ const h=z.join('');L.hidden=!h;if(L.dataset.h!==h){L.innerHTML=h;L.dataset.h=h;}}
+const mitFehler=()=>((G&&G.gesundheit&&G.gesundheit.fehler)||{}).Mitschrift;
 function steuernZeigen(){const l=LZ;$('#lauf').hidden=!l||!D;if(!l||!D)return;
  const s=D.stufen||{},geht=GEHT.includes(l.art),steht=l.art==='bereit',frei=wirkt('laufen_frei')===true,strom=l.modus==='stand'||l.modus==='walk',ohneBus=l.bus===false,aus=l.art==='aus';
  $('#l_lage').className='lage'+(l.scharf?' scharf':strom&&!ohneBus?' an':'');
@@ -221,11 +236,12 @@ function steuernZeigen(){const l=LZ;$('#lauf').hidden=!l||!D;if(!l||!D)return;
  $('#l_m').textContent=!l.modus?'Das Rückenmark antwortet nicht. Ob die Beine Strom haben, ist unbekannt.':ohneBus?'Ob die Beine noch Kraft haben, ist unbekannt. Momo in den Ständer, dann neu starten.':l.scharf&&!geht?'Mit dem linken Knüppel läuft er los.':l.wartet_mitte?'Knüppel kurz loslassen, dann ist er scharf.':l.meldung&&l.meldung!=='Steht'?l.meldung:'';
  document.querySelectorAll('[data-ort]').forEach(b=>{const an=b.dataset.ort===D.ort;b.classList.toggle('haupt',an);b.setAttribute('aria-pressed',an);b.disabled=geht||!D.verbunden;});
  $('#l_ort_h').textContent=D.ort==='staender'?'Er darf üben, obwohl die Füße keinen Boden haben. Arme gehen auch bei ausgeschalteten Beinen.':D.ort==='boden'?'Hebt ihn jemand hoch, hält er an. Steht er wieder, ist das Laufen von selbst wieder an. Arme gehen nur, wenn er steht.':'';
- const h=['laufen_frei','stop_leitung'].map(n=>feld(n)).filter(Boolean).map(f=>`<div class="zeile"><div><div class="titel">${esc(f.titel)}</div><div class="hilfe">${esc(f.hilfe)}</div></div><div class="rechts"><label class="schalter"><input type="checkbox" data-sofort="${f.name}" ${f.wirksam?'checked':''} ${geht?'disabled':''} aria-label="${esc(f.titel)}"><span></span></label></div></div>`).join('');
+ const h=['laufen_frei','stop_leitung','mitschrift'].map(n=>feld(n)).filter(Boolean).map(f=>`<div class="zeile"><div><div class="titel">${esc(f.titel)}</div><div class="hilfe">${esc(f.hilfe)}</div></div><div class="rechts"><label class="schalter"><input type="checkbox" data-sofort="${f.name}" ${f.wirksam?'checked':''} ${geht?'disabled':''} aria-label="${esc(f.titel)}"><span></span></label></div></div>`).join('');
  const S=$('#l_schalter');if(S.dataset.h!==h){S.innerHTML=h;S.dataset.h=h;}
  const p=D.verbunden?fehltListe(l,s).map(x=>`<li>${x}</li>`).join(''):'';const F=$('#l_fehlt');F.hidden=!p;if(F.dataset.h!==p){F.innerHTML=p;F.dataset.h=p;}
  $('#l_hin').disabled=!aus||ohneBus||!l.modus;['a','b','c'].forEach(x=>{$('#l_p'+x).disabled=!steht||l.scharf||!frei||wirkt('mitschrift')!==true||ohneBus;});$('#l_bal').disabled=!steht||!frei;$('#l_halt').disabled=!geht&&!l.scharf&&!l.wieder;
- $('#l_scharf').disabled=!l.controller||!frei||l.art==='aufstehen';if(!$('#l_scharf').dataset.frage)$('#l_scharf').textContent=l.scharf||l.wartet_mitte?'Laufen ausschalten':'Laufen einschalten';
+ messungZeigen(l,steht,ohneBus);
+ $('#l_scharf').disabled=!l.controller||!frei||l.art==='aufstehen'||l.art==='vermessen';if(!$('#l_scharf').dataset.frage)$('#l_scharf').textContent=l.scharf||l.wartet_mitte?'Laufen ausschalten':'Laufen einschalten';
  if(!meld||Date.now()-meld.t>15000)$('#l_f').textContent='';
  const stufen=l.stufen.map(x=>`<button class="klein${x===l.stufe?' haupt':''}" data-stufe="${x}" aria-pressed="${x===l.stufe}" ${geht?'disabled':''}>${x.toFixed(2).replace('.',',')}</button>`).join('')+'<span class="einheit">m/s</span>';
  if($('#l_stufen').dataset.h!==stufen){$('#l_stufen').innerHTML=stufen;$('#l_stufen').dataset.h=stufen;}
@@ -237,6 +253,7 @@ function zweimal(id,frage,tun,ohne){const k=$(id);let uhr=null;const zurueck=()=
 zweimal('#l_hin','Momo aufrecht und festgehalten? Noch einmal drücken',()=>laufTun({tun:'stehen'}));
 zweimal('#l_bal','Gesichert? Noch einmal drücken',()=>laufTun({tun:'balancieren'}));
 for(const x of 'abc')zweimal('#l_p'+x,'Füße frei oder gesichert? Noch einmal drücken',()=>laufTun({tun:'ablauf',name:x.toUpperCase()}));
+document.querySelectorAll('[data-mess]').forEach(k=>zweimal('#'+k.id,k.dataset.mess==='beine'?'Momo im Ständer, Füße frei? Noch einmal drücken':'Momo im Ständer, Hände weg? Noch einmal drücken',()=>laufTun({tun:'vermessen',teil:k.dataset.mess}),()=>LZ&&LZ.art==='vermessen'));
 zweimal('#l_neustart','Momo im Ständer? Beine werden schlaff. Noch einmal drücken',async()=>{sagen('Startet neu, etwa 10 Sekunden …');let r;try{r=await post('neustart',{});}catch(e){r={fehler:'keine Antwort vom Jetson'};}await alles();sagen(r.ok?(r.neu_gestartet?'Rückenmark läuft wieder.':r.hinweis):r.fehler);});
 zweimal('#l_scharf','Platz frei und Momo gesichert? Noch einmal drücken',()=>laufTun({tun:'scharf'}),()=>LZ&&(LZ.scharf||LZ.wartet_mitte));
 $('#l_halt').onclick=()=>laufTun({tun:'anhalten'});$('#l_stromlos').onclick=()=>laufTun({tun:'stromlos'});
@@ -250,7 +267,7 @@ $('#l_alle').onchange=e=>laufTun({tun:'einstellen',stufe:LZ.stufe,alle_richtunge
 async function laufPuls(){if(document.hidden)return;try{LZ=(await (await fetch('/bewegung.json?teil=laufen',{cache:'no-store'})).json()).laufen;steuernZeigen();}catch(e){}}
 laufPuls();setInterval(laufPuls,500);
 function gradText(x){return x==null?'–':(Math.round(x*10)/10).toFixed(1).replace('.',',')+'°';}
-const liveOffen=new Set(matchMedia('(min-width:900px)').matches?['Beine','Kopf','Arme']:['Arme']);
+const liveOffen=new Set(matchMedia('(min-width:900px)').matches?['Beine','Kopf','Arme','Antennen']:['Arme']);
 function liveZeigen(d){const Z=$('#live_gruppen');if(!d||!d.gruppen){Z.textContent='keine Daten';return;}
  Z.innerHTML=d.gruppen.map(g=>{const arm=g.name==='Arme',bein=g.name==='Beine';
   return `<details class="gruppe" data-g="${esc(g.name)}" ${liveOffen.has(g.name)?'open':''}><summary>${esc(g.name)} <span class="chip${g.strom?' an':''}">${g.strom?'haben Strom':'stromlos'}</span>${g.grund?' <span class="leise">'+esc(g.grund)+'</span>':''}</summary>
@@ -270,6 +287,7 @@ $('#t_ok').onclick=()=>{const f=trimmFelder();f.forEach(x=>x.classList.toggle('f
 $('#t_aus').onclick=()=>trimmSetzen(D.trimm.vx.map(()=>0));
 $('#t_start').onclick=()=>{trimmFelder().forEach((x,i)=>{x.value=D.trimm.start[i];x.classList.remove('falsch');});$('#t_m').textContent='Eingetragen, gilt erst nach „Übernehmen“.';};
 async function alles(){try{D=await (await fetch('/bewegung.json?teil=alles',{cache:'no-store'})).json();G=D;trimmZeigen(D.trimm);}catch(e){}zeichnen();gesundheit();steuernZeigen();}
-async function puls(){if(document.hidden)return;try{G=await (await fetch('/bewegung.json?teil=gesundheit',{cache:'no-store'})).json();}catch(e){}gesundheit();}
+async function puls(){if(document.hidden)return;try{G=await (await fetch('/bewegung.json?teil=gesundheit',{cache:'no-store'})).json();}catch(e){}gesundheit();
+ if(mitFehler()&&D&&wirkt('mitschrift')===true&&LZ&&['stand','torque_off'].includes(LZ.modus))alles();}      // Schalterstellung nachladen
 alles();setInterval(puls,2000);
 </script></body></html>""".encode()

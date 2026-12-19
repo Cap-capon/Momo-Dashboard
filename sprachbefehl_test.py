@@ -289,7 +289,13 @@ def fremd_verdacht(text):
     if len(w) >= 2 and len(VI_EIGEN.findall(t)) >= 2: return "vi"
     if len(w) < 3: return None
     n = sum(1 for x in w if x in DE_WOERTER)
+    # am Gerät: „Beide armen hin.“, „Komm nicht so.“ – kein Wort aus DE_WOERTER, also noch ein Whisper-Durchgang (≈ 1,1 s),
+    # der dann wieder „de“ ergab (4 von 12 Vergleichen). Sieht der Text deutsch aus und steht kein englisches Wort darin: kein Verdacht.
+    if n == 0 and len(w) <= 6 and not englisch_belegt(t) and sum(1 for x in w if DE_FORM.search(x)) * 2 >= len(w): return None
     return "?" if n == 0 or (len(w) >= 8 and n / len(w) < 0.1) else None
+
+
+DE_FORM = re.compile(r"[äöüß]|sch|ch|tz|pf|ei|ie|eu|au|(en|er|el|st|ung|ig|lich|heit|keit|chen)$")
 
 
 # („warum redet momo englisch“): Lief das Gespräch auf Englisch (AKTIV), hörte Whisper jeden Satz zuerst als Englisch.
@@ -358,6 +364,7 @@ def entrauschen(pcm, immer=False):
     return pcm
 
 
+GEFILTERT_ZUERST = os.environ.get("MOMO_GEFILTERT_ZUERST", "1") == "1"    # bei Eigenlärm gleich gefiltert hören
 EIGENLAERM = lambda: False          # gespraech.py setzt das: Servos unter Strom, Kopf bewegt, Momo steht/läuft, Lüfter hoch
 
 
@@ -392,9 +399,26 @@ def erkennen(pcm, sprache=None):
         LETZTE["vergleich"] = f"de {lp_de:.2f} / {AKTIV} {lp_a:.2f}" + (", nah am Übungswort" if nah_ else "") + (", deutsche Wörter gehört" if de_ else ", englische Wörter gehört" if en_ else "")
         if ZIEL: LETZTE["versuche"] = [t_a, de.get("text") or ""]
     else:
-        text = _anfrage(pcm, "de")
-        de = dict(LETZTE)
-        if not text and str(de.get("verworfen", "")).startswith("unsicher"):
+        try: laerm_ = bool(EIGENLAERM()) and GEFILTERT_ZUERST
+        except Exception: laerm_ = False
+        gef0 = entrauschen(pcm, immer=True) if laerm_ else pcm
+        if gef0 is not pcm:
+            # Bei Eigenlärm (Servos, Lüfter) war der gefilterte Durchgang in 32 von 46 Fällen sicherer; erst ungefiltert, dann
+            # gefiltert kostete bei jedem geretteten Satz einen ganzen Whisper-Durchgang (≈ 1–2 s). Jetzt gefiltert zuerst, ungefiltert nur
+            # als zweiter Versuch. Die Sicherheitsgrenze bleibt gleich.
+            text = _anfrage(gef0, "de"); de = dict(LETZTE, gefiltert="Eigenlärm") if text else dict(LETZTE)
+            if text: LETZTE.clear(); LETZTE.update(de)
+            elif str(de.get("verworfen", "")).startswith("unsicher"):
+                t_u = _anfrage(pcm, "de"); u_ = dict(LETZTE)
+                print(f"  Eigenlärm: Satz ungefiltert noch einmal gehört: „{t_u or u_.get('text', '')}“ ({u_.get('logprob')}, gefiltert {de.get('logprob')})"
+                      + ("" if t_u else " – weiter unsicher"), flush=True)
+                if t_u: text, de = t_u, u_
+                LETZTE.clear(); LETZTE.update(de)
+            laerm_ = False                               # der alte Weg unten nicht noch einmal
+        else:
+            text = _anfrage(pcm, "de")
+            de = dict(LETZTE)
+        if not text and str(de.get("verworfen", "")).startswith("unsicher") and not GEFILTERT_ZUERST:
             try: laerm_ = bool(EIGENLAERM())
             except Exception: laerm_ = False
             if laerm_:
@@ -407,7 +431,12 @@ def erkennen(pcm, sprache=None):
                     else: LETZTE.clear(); LETZTE.update(de)
         lp_de = de.get("logprob") if de.get("logprob") is not None else -9.0
         # Eine andere Sprache nur versuchen, wenn Deutsch gar nicht ging (verworfen): der zweite Durchgang kostet ≈ 1,5 s.
-        if MEHRSPRACHIG and not text:
+        geraeusch_ = str(de.get("verworfen", "")).startswith(("Wiederholungs-Schleife", "keine Sprache"))
+        if MEHRSPRACHIG and not text and geraeusch_:
+            # Auf Geräusch (Schleifen wie „Kết quả, kết quả …“) fand der Fremdsprachen-Durchgang nur Unsinn und kostete bis zu
+            # 11,8 s; die Sätze danach warteten so lange. Bei Schleife oder „keine Sprache“ jetzt kein zweiter Durchgang.
+            pass
+        elif MEHRSPRACHIG and not text:
             t2, code = _zweitsprache(pcm, lp_de); vergleich = LETZTE.get("vergleich")
             if t2: text, erkannt = t2, code
             else: LETZTE.clear(); LETZTE.update(de)
@@ -507,6 +536,9 @@ def pruefen_text(antwort):
 # (≈ 1 ms je 32 ms Ton); Blöcke, während Momo selbst spricht, zählen nicht. spricht_jemand() sagt Momo, ob er mit dem Reden warten soll.
 JETZT = {"t": -1e9, "vad": None}
 JETZT_VAD = 0.5                       # Wahrscheinlichkeit „Sprache“, ab der ein Block als „spricht gerade“ zählt (über der Satz-Grenze 0,3; MESSEN)
+# Momo wartete vor dem Antworten 1,5–2,0 s „bis Ruhe ist“, obwohl niemand sprach – einzelne 32-ms-Blöcke von Lüfter und Servos
+# lagen über 0,5. Jetzt zählt erst Sprache über JETZT_BLOECKE Blöcke am Stück (≈ 0,1 s); echte Sprache liegt viel länger darüber.
+JETZT_BLOECKE = 3
 
 
 # Eigenecho messen. Während Momo spricht,
@@ -617,7 +649,10 @@ def jetzt_pruefen(block, momo_spricht, stereo=None):
         import vad
         if vad._S is None: return
         if JETZT["vad"] is None: JETZT["vad"] = vad.Strom(RATE)
-        if JETZT["vad"].fenster(block) >= JETZT_VAD: JETZT["t"] = time.monotonic()
+        if JETZT["vad"].fenster(block) >= JETZT_VAD:
+            JETZT["n"] = JETZT.get("n", 0) + 1
+            if JETZT["n"] >= JETZT_BLOECKE: JETZT["t"] = time.monotonic()
+        else: JETZT["n"] = 0
     except Exception:
         JETZT["vad"] = None
 

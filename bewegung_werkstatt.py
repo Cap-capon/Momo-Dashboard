@@ -27,6 +27,7 @@ FELDER = [
     ("Tempo", "anfahr_rampe.vx", "Sanft anfahren und bremsen", "Wie schnell sich das Tempo vor/zurück ändern darf. 0 = aus.", "m/s²"),
     ("Tempo", "anfahr_rampe.vy", "Sanft seitwärts", "Dasselbe seitwärts. 0 = aus.", "m/s²"),
     ("Tempo", "anfahr_rampe.wz", "Sanft drehen", "Dasselbe beim Drehen. 0 = aus.", "rad/s²"),
+    ("Tempo", "stand_ruhig", "Im Stand ruhig stehen", "Gegen das Wackeln der Beine beim Balancieren: Ohne Knüppel macht Momo keine Schrittbewegung. Noch in Erprobung, ab Werk aus. Umstellen nur bei ausgeschalteten Beinen.", ""),
     ("Sicherheit", "laufen_frei", "Laufen erlauben", "Für Balancieren und Laufen. Aus: Er steht nur, die Beine machen keine Schritte.", ""),
     ("Sicherheit", "stop_leitung", "Hindernis-Sensor vorn", "An: Momo hält vor Hindernissen an. Aus, wenn kein Sensor eingebaut ist.", ""),
     ("Sicherheit", "hochgehoben_halt", "Hochheben stoppt das Laufen", "Haben beide Füße keinen Boden mehr, hält er an. Stehen beide Füße wieder 1 Sekunde auf dem Boden, ist das Laufen wieder an; dafür den Knüppel kurz loslassen. Balancieren startest du neu. Im Ständer ausschalten.", ""),
@@ -37,7 +38,7 @@ FELDER = [
     ("Sicherheit", "herzschlag_s", "Bleibt stehen, wenn das Gehirn schweigt", "So lange ohne Befehl vom Jetson, dann hört er auf zu laufen.", "s"),
     ("Akku", "akku.warnungen", "Akku-Warnungen bei", "Drei Stufen in Prozent.", "%"),
     ("Akku", "akku.laufen_ab_prozent", "Läuft nur über", "Darunter bleibt er stehen.", "%"),
-    ("Für Fortgeschrittene", "mitschrift", "Läufe mitschreiben", "Hält beim Balancieren und Laufen die letzten 30 Sekunden fest: was Momo misst und was er den Beinen befiehlt. Damit lässt sich ein Sturz nachträglich untersuchen. Gilt sofort, nur nicht mitten im Lauf.", ""),
+    ("Sicherheit", "mitschrift", "Läufe mitschreiben", "Hält beim Balancieren und Laufen die letzten 30 Sekunden Messwerte fest, ohne Ton und Bild. Damit lässt sich ein Sturz nachträglich untersuchen.", ""),
     ("Für Fortgeschrittene", "phase_versatz", "Schrittfrequenz feinabgleichen", "Open Duck phase_frequency_factor_offset. Leer = Wert aus duck_config.json.", ""),
     ("Für Fortgeschrittene", "action_scale", "Aktionsstärke der Policy", "Muss zum Training passen (0,25).", ""),
     ("Für Fortgeschrittene", "kp", "Kraft der Bein-Servos (kp)", "Runtime v2: 30.", ""),
@@ -99,6 +100,7 @@ class BewegungWerkstatt:
         z = self.zustand_rm or {}
         if teil == "gesundheit": return {"verbunden": g is not None, "gesundheit": g, "modus": z.get("mode"), "akku": self._akku()}
         t = self.trimm.zustand() if self.trimm else None
+        import gelenke
         e = self._frage({"t": "werkstatt", "op": "einstellungen"})
         if e is None: return {"verbunden": False, "trimm": t, "fehler": "Rückenmark antwortet nicht (aus, Leitung ab oder älter als 1.3.0)"}
         felder = []
@@ -109,7 +111,7 @@ class BewegungWerkstatt:
                            "wirksam": e["wirksam"].get(n)})
         return {"verbunden": True, "fw": e.get("fw"), "felder": felder, "neu_starten": e.get("neu_starten"), "fehler_datei": e.get("fehler"),
                 "gesundheit": g, "modus": z.get("mode"), "trimm": t, "stufen": self._stufen(g), "akku": self._akku(),
-                "sofort": e.get("sofort") or [], "ort": self._ort(e["wirksam"])}
+                "sofort": e.get("sofort") or [], "ort": self._ort(e["wirksam"]), "gelenke_namen": {n: b[2] for n, b in gelenke.BAUPLAN.items()}}
 
     def _ort(self, wirksam):
         """„staender“, „boden“ oder None, wenn die beiden Werte nicht zusammenpassen (dann auf der Seite neu wählen)."""
@@ -190,10 +192,10 @@ class BewegungWerkstatt:
         return {"ok": True, "hinweis": "Im Ständer: Er darf ohne Boden unter den Füßen üben." if staender else "Auf dem Boden: Hebt ihn jemand hoch, hält er an."}
 
     def a_laufen(self, d):
-        """Laufen mit dem Controller (laufsteuerung.py). d: {"tun": "stehen" | "balancieren" | "scharf" | "ablauf" | "anhalten" | "stromlos" | "einstellen", "stufe", "alle_richtungen", "name"}."""
+        """Laufen mit dem Controller (laufsteuerung.py). d: {"tun": "stehen" | "balancieren" | "scharf" | "ablauf" | "vermessen" | "anhalten" | "stromlos" | "einstellen", "stufe", "alle_richtungen", "name", "teil"}."""
         l = self.lauf
         if l is None: return {"ok": False, "fehler": "Leitung zum Rückenmark fehlt"}
-        if d.get("tun") in ("stehen", "balancieren", "scharf", "ablauf"):
+        if d.get("tun") in ("stehen", "balancieren", "scharf", "ablauf", "vermessen"):
             # Die Seite „Gelenke“ schickt scharf geschaltet alle 0,3 s torque_off: Momo würde sofort wieder stromlos
             try:
                 import gelenke_werkstatt as GW
@@ -201,7 +203,7 @@ class BewegungWerkstatt:
                 # Gespeichertes bleibt, beenden verwirft nur die Live-Anzeige.
                 if GW._W and GW._W[0].laeuft: GW._W[0].beenden()
             except ImportError: pass
-        tun = {"stehen": lambda: l.einschalten(nur_stehen=True), "balancieren": l.balancieren, "scharf": l.scharf_schalten, "ablauf": lambda: l.pruefablauf(d.get("name")), "anhalten": l.pause, "stromlos": l.stromlos, "einstellen": lambda: l.einstellen(d.get("stufe"), d.get("alle_richtungen"))}.get(d.get("tun"))
+        tun = {"stehen": lambda: l.einschalten(nur_stehen=True), "balancieren": l.balancieren, "scharf": l.scharf_schalten, "ablauf": lambda: l.pruefablauf(d.get("name")), "vermessen": lambda: l.vermessen(d.get("teil", "beine")), "anhalten": l.pause, "stromlos": l.stromlos, "einstellen": lambda: l.einstellen(d.get("stufe"), d.get("alle_richtungen"))}.get(d.get("tun"))
         if tun is None: return {"ok": False, "fehler": "unbekannt"}
         f = tun()
         if f: print(f"  Laufen ({d.get('tun')}) abgelehnt – {f}", flush=True)

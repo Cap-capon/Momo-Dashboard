@@ -7,7 +7,7 @@ Kopf und Arme: was hals.py und arme.py ohnehin jeden Takt lesen (kein zusätzlic
 das Rückenmark, höchstens einmal je LESEN_S und nie im Modus walk (dort zählt jede Millisekunde des 50-Hz-Takts).
 Winkel in Gelenkgrad wie auf der Seite „Gelenke“ (gelenk = richtung · servo − versatz).
 """
-import threading, time
+import sys, threading, time
 
 import gelenke as G
 
@@ -57,4 +57,9 @@ def stand(zustand_rm=None):
     gruppen.append({"name": "Arme", "strom": bool(a and a.an), "grund": None if a else "Arme nicht verbunden",
                     "gelenke": [{"name": n, "titel": G.BAUPLAN[n][2], "grad": round(a.ist[n], 1) if a and n in a.ist else None,
                                  "ziel": round(a.ziel[n], 1) if a and n in a.ziel else None, "temp": None} for n in A.ARME]})
+    an = getattr(sys.modules.get("antennen"), "AKTIV", None)
+    ist = dict(zip(("antenne_l", "antenne_r"), an.ist or ())) if an and an.da else {}
+    gruppen.append({"name": "Antennen", "strom": bool(an and an.da and not getattr(an, "werk", False)), "grund": None if an else "Antennen nicht verbunden",
+                    "gelenke": [{"name": n, "titel": G.BAUPLAN[n][2], "grad": round(ist[n], 1) if n[-1] in (an.da if an else ()) and n in ist else None,
+                                 "temp": None} for n in ("antenne_l", "antenne_r")]})
     return {"gruppen": gruppen, "modus": modus}

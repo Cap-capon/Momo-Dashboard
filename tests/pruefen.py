@@ -69,7 +69,7 @@ def ablauf():
     arbeit = tempfile.mkdtemp(prefix="momo_test_")
     for f in ("unterricht.py", "richtung.py", "routinen.py", "post.py", "faehigkeiten.py", "beziehung.py", "momo_entstehung.md", "momo_vorfuehrung.md"): shutil.copy(os.path.join(INB, f), arbeit)
     shutil.copytree(os.path.join(INB, "faehigkeiten"), os.path.join(arbeit, "faehigkeiten"), dirs_exist_ok=True)
-    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "sehen.py", "antennen.py", "antennen_gesten.json", "servos_momo.json", "wissen.py", "hinschauen.py", "leute.py", "momo_blick.py", "dinge.py", "wiki.py", "wiki_seite.py", "wiki_vorfuehr.py", "statistik.py", "musik.py", "alltag.py", "vital.py", "kommunikation_seite.py",
+    for f in ("gespraech.py", "schirm.py", "selbstbild.py", "mein_momo.py", "akku_warnung.py", "richtung.py", "selbstpruefung.py", "koerpergefuehl.py", "profil.py", "sehen.py", "antennen.py", "gelenke.py", "antennen_gesten.json", "servos_momo.json", "wissen.py", "hinschauen.py", "leute.py", "momo_blick.py", "dinge.py", "wiki.py", "wiki_seite.py", "wiki_vorfuehr.py", "statistik.py", "musik.py", "alltag.py", "vital.py", "kommunikation_seite.py",
               "anmeldung.py", "anmeldung_gesichter.json", "einstellungen.py", "live_seite.py", "controller.py", "controller_seite.py", "internet.py", "sicherung.py", "stimme_vi.py", "wetter.py", "echo.py",
               "gelenke_seite.py", "gelenke_werkstatt.py", "gesten_seite.py", "lage_seite.py", "lage_werkstatt.py", "bewegung_seite.py", "bewegung_werkstatt.py", "lenk_trimm.py", "laufsteuerung.py", "profil.py", "umgang.py", "netzschutz.py"):
         shutil.copy(os.path.join(INB, f), arbeit)
@@ -370,7 +370,7 @@ def tonsignal():
 def gesten():
     print("\nAntennen-Gesten (echte antennen.py, Bus-Attrappe):")
     arbeit = tempfile.mkdtemp(prefix="momo_ant_")
-    for f in ("antennen.py", "antennen_gesten.json", "servos_momo.json"): shutil.copy(os.path.join(INB, f), arbeit)
+    for f in ("antennen.py", "gelenke.py", "antennen_gesten.json", "servos_momo.json"): shutil.copy(os.path.join(INB, f), arbeit)
     shutil.copy(os.path.join(TESTS, "attrappen", "feetech.py"), arbeit)
     code = r'''
 import sys, threading, time, json

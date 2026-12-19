@@ -41,6 +41,8 @@ WEITER_BALANCIEREN = False
 ABLAUF_S = 5.0                       # je Abschnitt: null, hin, null, zurück, null. Feste Befehle für den Vergleich mit dem Zwilling
 ABLAEUFE = {"A": (0.05, 0.0, 0.0), "B": (0.0, 0.04, 0.0), "C": (0.0, 0.0, 0.3)}
 BUS_WEG_S = 2.0                      # so lange darf das Rückenmark die Servoleitung neu öffnen, bevor Momo es meldet
+MESS_FW, MESS_STUMM_S = (1, 3, 24), 4.0      # Beinservos vermessen (servotest.py im Rückenmark); so lange darf es dazu schweigen
+KOPF_REGISTER = ((16, 8), (41, 9), (62, 2), (80, 7))      # (Adresse, Bytes), nur lesen; gleich servotest.REGISTER
 PAUSE_S = 1.0                        # scharf, Knüppel so lange in der Mitte: feste Stehpose statt Policy; None = nie
 
 
@@ -100,6 +102,8 @@ class Laufsteuerung:
         self.alt = ("aus", False)                   # (art, scharf) beim letzten Takt
         self.knueppel_seit, self.hinweis_t, self.richtung = None, -1e9, None
         self.wieder, self.boden_seit = None, None   # nach dem Hochheben: ("laufen" | "balancieren", Zeit)
+        self.mess, self.mess_t, self.mess_frage = None, 0.0, 0.0      # letzte Meldung der Servo-Vermessung, wann, wann zuletzt gefragt
+        self.mess_j = None                          # servo_vermessung.JetsonVermessung: Kopf, Arme oder Antennen; None = Beine im Rückenmark
         leitung.vor_senden.append(self._mitgehoert)
         controller.LAUFEN = self.taste
         if faden: threading.Thread(target=self._lauf, daemon=True).start()
@@ -212,6 +216,7 @@ class Laufsteuerung:
     def taste(self, teil):
         """Von controller.ausloesen bei jedem Druck. → True: Taste gehört gerade dem Laufen, ihre Belegung ruht."""
         with self.l:
+            if self.art == "vermessen": self._messung_ab("Taste am Controller"); return True
             if teil == AUS_TASTE: return True                  # gehalten auswerten (schritt), kurz gedrückt: nichts
             if self.ablauf: self._pause(); return True
             if teil != SCHARF:
@@ -256,7 +261,9 @@ class Laufsteuerung:
                 elif m.get("t") == "werkstatt" and m.get("op") == "gesundheit":
                     try: self.fw = tuple(int(x) for x in m["fw"].split("."))
                     except (KeyError, ValueError, AttributeError): pass
+                elif m.get("t") == "werkstatt" and m.get("op") == "vermessen" and not (self.art == "vermessen" and self.mess_j): self._messung_meldet(m)
                 elif m.get("t") == "ready" and self.art != "aus": self._stromlos("Rückenmark hat neu gestartet, Laufen ist aus")
+            if self.mess_j and self.art != "vermessen" and (self.mess or {}).get("laeuft"): self._messung_meldet(self.mess_j.stand())      # Beine aus, Leitung weg: Der Faden hört gerade auf
             if self.art == "aus": return
             teile, (lx, ly, rx) = self._eingabe()
             mitte = all(knueppel(v) == 0 for v in (lx, ly, rx))
@@ -264,6 +271,7 @@ class Laufsteuerung:
                 if self.aus_seit is None: self.aus_seit = self.uhr()
                 elif self.uhr() - self.aus_seit >= AUS_HALTEN_S: self.aus_seit = None; return self._stromlos("Ansicht-Taste gehalten: Beine stromlos")
             else: self.aus_seit = None
+            if self.art == "vermessen" and not mitte: self._messung_ab("Knüppel bewegt")
             if self.scharf_wunsch and mitte and self.art == "bereit": self.scharf, self.scharf_wunsch = True, False; self.meldung = "Scharf. Linker Knüppel: laufen, Menü: Pause"
             if not self.c.stand().get("verbunden"):
                 self.scharf = self.scharf_wunsch = False
@@ -279,6 +287,11 @@ class Laufsteuerung:
             if modus == "torque_off" and self.art != "aufstehen":
                 return self._stromlos("Servos sind stromlos geworden, Laufen ist aus" + (f" ({self.grund})" if self.grund else ""))
 
+            if self.art == "vermessen":
+                jetzt = self.uhr()
+                if self.mess_j: self._messung_meldet(self.mess_j.stand())
+                elif jetzt - self.mess_t > MESS_STUMM_S: self._messung_ab("Das Rückenmark meldet sich nicht")
+                elif jetzt - self.mess_frage >= 1.0: self.mess_frage = jetzt; self.leitung.senden({"t": "werkstatt", "op": "vermessen", "tun": "stand"})
             if self.art == "aufstehen":
                 if self.fw is None or self.fw < FW_MIN:
                     if self.fw is None and dauer <= FW_S: return
@@ -353,6 +366,7 @@ class Laufsteuerung:
         with self.l:
             if self.art in ("laufen", "balancieren"): self._wechsel("auslaufen", "Hält für eine Geste an"); self.scharf = False
             elif self.art == "vorbereiten": self._wechsel("bereit", "Steht")
+            elif self.art == "vermessen": self._messung_ab("Geste")
             self.wieder = None
 
     def einschalten(self, nur_stehen=False):
@@ -390,6 +404,61 @@ class Laufsteuerung:
             self.grund = None
             self._wechsel("vorbereiten", f"Prüfablauf {name}: stellt den Hals gerade"); self.ablauf = [name, None]; return None
 
+    def vermessen(self, teil="beine"):
+        """Beinservos einzeln vermessen (servotest.py im Rückenmark), etwa drei Minuten, Momo hängt im Ständer. Nur aus „Steht“.
+        Knüppel, jede Taste, „Anhalten“ und ein zweiter Druck brechen ab; geprüft und angehalten wird im Rückenmark.
+        teil "kopf", "arme", "antennen": dasselbe am Jetson (servo_vermessung.py), die Beine halten dabei die Stehpose."""
+        import servo_vermessung as SV
+        with self.l:
+            if self.art == "vermessen": self._messung_ab("abgebrochen"); return None
+            if teil != "beine" and self.art != "bereit": return "Erst „Hinstellen“"
+        if teil != "beine":
+            if einstellungen.wert("im_staender", False) is not True: return "Erst Momo in den Ständer hängen und „Im Ständer“ wählen"
+            f = SV.vorbereiten(teil)                       # außerhalb der Sperre: Die Arme fahren erst in die Grundstellung
+            if f: return f
+        kopf = self._kopf_register() if teil == "beine" else None      # außerhalb der Sperre: Ein stummer Servo kostet Zeit, „stand“ muss weiterlaufen
+        with self.l:
+            if self.art != "bereit" or self.scharf or self.scharf_wunsch: return "Erst „Hinstellen“, Laufen am Controller aus"
+            if teil == "beine" and (self.fw is None or self.fw < MESS_FW): return "Das Rückenmark ist zu alt dafür, nötig ist " + ".".join(map(str, MESS_FW))
+            if not self._frisch() or self.Z.get("mode") != "stand" or self.Z.get("bus") is False: return "Steht noch nicht in der Stehpose"
+            if any(knueppel(v) for v in self._eingabe()[1]): return "Erst die Knüppel loslassen"
+            self.grund, self.mess, self.mess_t, self.mess_j = None, None, self.uhr(), None
+            if teil != "beine":
+                bat = lambda: (self.Z.get("bat") or {}) if self._frisch() else {}
+                m = self.mess_j = SV.JetsonVermessung(teil, darf=lambda: self.art == "vermessen" and self.mess_j is m,
+                                                      akku=lambda: (bat()["v"], bat()["a"]) if bat() else None, notfall=lambda: bool(self.Z.get("fall")))
+                self._wechsel("vermessen", f"Vermisst {SV.TEILE[teil][0]}"); m.start(); return None
+            self._wechsel("vermessen", "Vermisst die Beinservos")
+            self.leitung.senden({"t": "werkstatt", "op": "vermessen", "tun": "start", "kopf": kopf}); return None
+
+    def _kopf_register(self):
+        """Register der Kopfservos am Jetson, nur gelesen: {ID: {Adresse: [Bytes]}}. Fehlt der Kopf, bleibt es leer."""
+        try:
+            import hals as H
+            h, aus = H.AKTIV, {}
+            if h is None: return aus
+            for n in h.da:
+                with h.bl: w = {str(a): h.bus.lesen(H.IDS[n], a, z) for a, z in KOPF_REGISTER}
+                if all(x is not None for x in w.values()): aus[str(H.IDS[n])] = {a: list(x) for a, x in w.items()}
+            return aus
+        except Exception as e:
+            print(f"  Register der Kopfservos: {type(e).__name__}: {str(e)[:80]}", flush=True); return {}
+
+    def _messung_ab(self, grund):
+        if self.mess_j:
+            self.mess_j.abbrechen(grund); self.mess = dict(self.mess_j.stand(), laeuft=False, grund=grund, teil=self.mess_j.teil)
+        else: self.leitung.senden({"t": "werkstatt", "op": "vermessen", "tun": "abbruch"})
+        self._wechsel("bereit", f"Vermessung beendet: {grund}")
+
+    def _messung_meldet(self, m):
+        self.mess, self.mess_t = {x: m.get(x) for x in ("laeuft", "gelenk", "nr", "von", "ergebnis", "grund")}, self.uhr()
+        self.mess["teil"] = self.mess_j.teil if self.mess_j else "beine"
+        if self.art != "vermessen": return
+        if m.get("abgelehnt"): self._wechsel("bereit", f"Nicht vermessen: {m['abgelehnt']}")
+        elif m.get("laeuft"): self.meldung = f"{self.meldung.split(',')[0]}, Gelenk {m.get('nr')} von {m.get('von')}"
+        elif m.get("grund"): self.grund = m["grund"]; self._wechsel("bereit", f"Vermessung beendet: {m['grund']}")
+        else: self._wechsel("bereit", "Vermessung fertig")
+
     def _ablauf_befehl(self, modus):
         """Die Zeit zählt ab dem ersten gemeldeten „walk“, sonst fehlte dem ersten Abschnitt der Anlauf."""
         name, seit = self.ablauf
@@ -421,7 +490,8 @@ class Laufsteuerung:
         """Knopf „Anhalten“ im Dashboard: läuft aus und bleibt stehen, die Beine behalten Strom."""
         with self.l:
             self.wieder = None
-            if self.art == "vorbereiten" or self.art in LAEUFT or self.scharf or self.scharf_wunsch: self._pause()
+            if self.art == "vermessen": self._messung_ab("abgebrochen")
+            elif self.art == "vorbereiten" or self.art in LAEUFT or self.scharf or self.scharf_wunsch: self._pause()
             return None
 
     def ausschalten(self):
@@ -433,7 +503,7 @@ class Laufsteuerung:
     def einstellen(self, stufe, alle_richtungen):
         if stufe not in STUFEN or not isinstance(alle_richtungen, bool): return "Ungültiger Wert"
         with self.l:
-            if self.art == "vorbereiten" or self.art in LAEUFT: return "Erst anhalten"
+            if self.art in ("vorbereiten", "vermessen") or self.art in LAEUFT: return "Erst anhalten"
             neu = alle_richtungen != self.alle_richtungen
             self.stufe, self.alle_richtungen = stufe, alle_richtungen
         return einstellungen.setzen({"alle_richtungen": alle_richtungen}) if neu else None
@@ -442,5 +512,6 @@ class Laufsteuerung:
         with self.l:
             frisch = self._frisch()
             if frisch and self.art == "aus" and self.meldung.startswith("Rückenmark antwortet nicht"): self.meldung = ""
-            return {"bus": self.Z.get("bus") if frisch else None, "ablauf": self.ablauf and self.ablauf[0], "art": self.art, "scharf": self.scharf, "wartet_mitte": self.scharf_wunsch, "wieder": bool(self.wieder), "meldung": self.meldung, "stufe": self.stufe, "stufen": STUFEN, "alle_richtungen": self.alle_richtungen,
-                    "cmd": self.cmd, "controller": self.c.stand().get("verbunden"), "modus": self.Z.get("mode") if self._frisch() else None}
+            return {"bus": self.Z.get("bus") if frisch else None, "ablauf": self.ablauf and self.ablauf[0], "art": self.art, "scharf": self.scharf, "wartet_mitte": self.scharf_wunsch, "wieder": bool(self.wieder), "meldung": self.meldung, "messung": self.mess, "stufe": self.stufe, "stufen": STUFEN, "alle_richtungen": self.alle_richtungen,
+                    "cmd": self.cmd, "controller": self.c.stand().get("verbunden"), "modus": self.Z.get("mode") if self._frisch() else None,
+                    "fuesse": self.Z.get("feet") if frisch else None}

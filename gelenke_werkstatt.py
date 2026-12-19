@@ -2,7 +2,7 @@
 """gelenke_werkstatt.py – Ablauf hinter der Dashboard-Seite „Gelenke einrichten“ (gelenke_seite.py).
 
 Angelernt wird im Dashboard, das Studio
-Hals und Kopf und Arme an den Bussen des Jetson (gelenke_jetson.py). Antennen: antennen.py --richtung.
+Antennen an den Bussen des Jetson (gelenke_jetson.py).
 
 Weg: Jetson → UART → Rückenmark (`{"t":"werkstatt",…}`, Protokoll 1.1.0 in 06_dev_handoff/05_Schnittstellen_Protokoll.md).
 Die Bein-Servos hängen am Bus des Pi; der Jetson bewegt sie nie selbst. Während der Assistent offen ist, schickt er alle 0,3 s
@@ -32,19 +32,22 @@ ORDNER = os.environ.get("MOMO_GELENKE_ORDNER", "/opt/momo")
 # (RuntimeDirectory=momo im Dienst momo).
 LIVE = os.environ.get("MOMO_GELENKE_LIVE", "/run/momo/gelenke_live.json")
 ARME = tuple(f"arm_{s}_{i}" for s in "lr" for i in range(1, 6))
+ANTENNEN = ("antenne_l", "antenne_r")
+MITTE_SETZBAR = {"arme": "Arme", "antennen": "Antennen"}      # Bereiche, deren Mitte der Servo selbst speichert
 # Was man sieht, wenn sich der Servo dreht (für die Grafik; je Seite gleich, darum ohne links und rechts)
 SICHTBAR = {"hip_yaw": "dreht das ganze Bein, die Fußspitze zeigt nach innen oder außen", "hip_roll": "schwenkt das Bein zur Seite",
             "hip_pitch": "schwingt den Oberschenkel nach vorn und hinten", "knee": "beugt und streckt das Knie", "ankle": "kippt den Fuß, Spitze hoch oder runter",
             "neck_pitch": "kippt den ganzen Hals nach vorn und hinten", "head_pitch": "lässt den Kopf nicken", "head_yaw": "dreht den Kopf nach links und rechts",
             "head_roll": "neigt den Kopf zur Schulter", "1": "schwingt den ganzen Arm nach vorn und hinten", "2": "hebt den Arm zur Seite",
-            "3": "beugt den Ellbogen, Unterarm hoch oder runter", "4": "dreht das Handgelenk nach links oder rechts", "5": "macht die Hand auf oder zu"}
-NAMEN = G.RUECKENMARK + ARME
+            "3": "beugt den Ellbogen, Unterarm hoch oder runter", "4": "dreht das Handgelenk nach links oder rechts", "5": "macht die Hand auf oder zu", "antenne": "kippt die Antenne nach außen und wieder hoch"}
+NAMEN = G.RUECKENMARK + ARME + ANTENNEN
 # Bereiche: Name → (Titel, Gelenke, Hinweis vor dem Öffnen, Satz nach dem Speichern)
 BEREICHE = {
     "beine": ("Beine", G.BEINE, None, "Das Rückenmark hat die neuen Werte. Momo darf jetzt stehen, beim ersten Mal im Ständer."),
     "kopf": ("Hals und Kopf", G.HALS, "Der Kopf wird jetzt stromlos und kann nach vorn fallen. Halte ihn fest.",
-             "Beim nächsten Start nutzt der Kopf seinen ganzen Bereich."),
-    "arme": ("Arme", ARME, "Die Arme sind stromlos. Sie müssen frei hängen und dürfen nirgends anstoßen.", "Beim nächsten Start kann Momo die Arme bewegen."),
+             "Das gilt nach dem nächsten Neustart von Momo."),
+    "arme": ("Arme", ARME, "Die Arme sind stromlos. Sie müssen frei hängen und dürfen nirgends anstoßen.", "Das gilt nach dem nächsten Neustart von Momo."),
+    "antennen": ("Antennen", ANTENNEN, "Die Antennen werden jetzt stromlos und können zur Seite kippen. Es darf nichts im Weg sein.", "Das gilt sofort."),
 }
 # Gruppen für den Assistenten: Reihenfolge, Name, Bezugshaltung (stromlos von Hand, gilt als 0° je Gelenk)
 GRUPPEN = [
@@ -56,6 +59,7 @@ GRUPPEN = [
      "Hals senkrecht, Kopf schaut gerade nach vorn, nicht geneigt und nicht gedreht."),
     ("arm_l", "Linker Arm", ARME[:5], "Linker Arm ganz gerade nach unten, dicht am Körper, Hand nach vorn, Greifer zu."),
     ("arm_r", "Rechter Arm", ARME[5:], "Rechter Arm ganz gerade nach unten, dicht am Körper, Hand nach vorn, Greifer zu."),
+    ("antennen", "Antennen", ANTENNEN, "Beide Antennen gerade nach oben, genau senkrecht zum Kopf."),
 ]
 # Die Mitte (0°) je Gelenk: in welcher Ansicht man sie erkennt (Bilder aus web/gen_mitte.py) und woran. Passt zur Bezugshaltung der Gruppe.
 MITTE = {"hip_yaw": ("vorn", "Die Fußspitze zeigt genau nach vorn, weder nach innen noch nach außen."),
@@ -71,7 +75,8 @@ MITTE = {"hip_yaw": ("vorn", "Die Fußspitze zeigt genau nach vorn, weder nach i
          "2": ("vorn", "Von vorn gesehen hängt der Arm senkrecht nach unten, nicht zur Seite abgespreizt."),
          "3": ("seite", "Der Ellbogen ist gestreckt: Oberarm und Unterarm bilden eine gerade Linie."),
          "4": ("seite", "Von der Seite siehst du beide Finger des Greifers nebeneinander, einen vorn und einen hinten."),
-         "5": ("seite", "Der Greifer ist zu, die Fingerspitzen berühren sich fast.")}
+         "5": ("seite", "Der Greifer ist zu, die Fingerspitzen berühren sich fast."),
+         "antenne": ("vorn", "Von vorn gesehen steht die Antenne senkrecht nach oben, weder nach innen noch nach außen gekippt.")}
 PLUS = {
     "left_hip_yaw": ("Fußspitze dreht nach außen", "Fußspitze dreht nach innen"), "right_hip_yaw": ("Fußspitze dreht nach innen", "Fußspitze dreht nach außen"),
     "left_hip_roll": ("Bein geht nach innen zur Mitte", "Bein geht nach außen"), "right_hip_roll": ("Bein geht nach außen", "Bein geht nach innen zur Mitte"),
@@ -89,6 +94,7 @@ PLUS = {
     "arm_l_4": ("Handgelenk dreht nach rechts (von Momo aus)", "Handgelenk dreht nach links (von Momo aus)"),
     "arm_r_4": ("Handgelenk dreht nach links (von Momo aus)", "Handgelenk dreht nach rechts (von Momo aus)"),
     **{f"arm_{s}_5": ("Hand geht zu", "Hand geht auf") for s in "lr"},
+    **{n: ("Antenne geht nach außen runter", "Antenne geht nach innen hoch") for n in ANTENNEN},
 }
 # Knöpfe der Probefahrt: (Plus-Ende, Minus-Ende) in Worten wie PLUS
 KURZ = {
@@ -104,10 +110,14 @@ KURZ = {
     **{f"arm_{s}_3": ("Unterarm runter", "Unterarm hoch") for s in "lr"},
     "arm_l_4": ("Handgelenk rechts", "Handgelenk links"), "arm_r_4": ("Handgelenk links", "Handgelenk rechts"),
     **{f"arm_{s}_5": ("Hand zu", "Hand auf") for s in "lr"},
+    **{n: ("Antenne hängt", "Antenne hoch") for n in ANTENNEN},
 }
 MITTE_PROBE_GRAD, MITTE_SPRUNG_GRAD = 12.0, 90.0   # nach „Mitte setzen“: so weit von Hand vor und zurück, ohne dass der Winkel springt
 MITTE_GRUND = "Erst den Arm von Hand vor und zurück schwenken, damit die neue Mitte geprüft ist."
 PLUS_STAND = 2                               # 2: Beschriftung am Modell geprüft. Ältere Entwürfe rechnet _plus_umrechnen um
+ANTENNE_FREI_GRAD = 20.0                     # Richtung noch unbekannt: Antenne steht erst so weit außen, damit das Wackeln die andere nicht trifft
+ANTENNE_INNEN_GRAD = 10.0                    # Probefahrt nach innen: nicht weiter, die zweite Antenne steht stromlos daneben (antennen.SUMME_MIN)
+ANTENNE_MAX_GRAD = 200.0                     # Antennen haben keinen Anschlag nach außen: mehr Weg heißt, sie wurde über unten herumgedreht
 WACKEL_GRAD, WACKEL_KLEIN = 10.0, 6.0
 # Stehpose: Grundstellung der Runtime v2 (HWI.init_pos), in Grad. Wird in die gemessenen Grenzen geholt.
 STEHPOSE = {"left_hip_yaw": 0.11, "left_hip_roll": 3.04, "left_hip_pitch": -36.1, "left_knee": 78.38, "left_ankle": -44.92,
@@ -115,7 +125,7 @@ STEHPOSE = {"left_hip_yaw": 0.11, "left_hip_roll": 3.04, "left_hip_pitch": -36.1
             "right_hip_roll": -3.72, "right_hip_pitch": 36.38, "right_knee": 79.01, "right_ankle": -45.61}
 
 
-def _art(n): return n.split("_")[-1] if n.startswith("arm_") else n.replace("left_", "").replace("right_", "")
+def _art(n): return "antenne" if n in ANTENNEN else n.split("_")[-1] if n.startswith("arm_") else n.replace("left_", "").replace("right_", "")
 
 
 ANDERSHERUM = "Dreht andersherum als im Bauplan. Das gleicht Momo aus, du musst nichts umbauen. Nach „4 Grenzen“ prüft die Seite, ob die Richtung zu den Anschlägen passt."
@@ -156,8 +166,8 @@ class Leitung:
 
 
 def jetson_geraet(bereich):
-    """Die laufende Steuerung am Jetson: hals.Hals oder arme.Arme. None, wenn ihr Adapter beim Start nicht gefunden wurde."""
-    m = sys.modules.get({"kopf": "hals", "arme": "arme"}[bereich])
+    """Die laufende Steuerung am Jetson: hals.Hals, arme.Arme oder antennen.Antennen. None, wenn ihr Adapter beim Start nicht gefunden wurde."""
+    m = sys.modules.get({"kopf": "hals", "arme": "arme", "antennen": "antennen"}[bereich])
     return getattr(m, "AKTIV", None)
 
 
@@ -165,6 +175,7 @@ class Werkstatt:
     def __init__(self, port="/dev/ttyTHS1", ordner=ORDNER, leitung_fabrik=None, uhr=time.monotonic, live=LIVE, geraet=jetson_geraet):
         self.port, self.ordner, self.fabrik, self.uhr, self.live = port, ordner, leitung_fabrik, uhr, live
         self.geraet, self.bereich, self.jetson, self.roh_jt = geraet, "beine", None, None
+        self.gefahren = set()                  # Antennen, die seit dem letzten Messen einmal langsam ohne Klemmen gefahren sind
         self.live_fehler = False; self.weg, self.weg_n = {}, None      # beim Wackeln gemessener Weg je Gelenk
         self.leitung, self.faden, self.laeuft = None, None, False
         self.sperre = threading.Lock()
@@ -174,6 +185,7 @@ class Werkstatt:
         self.messen = None                     # {"gelenk", "min", "max"} beim Grenzen-Messen (roh)
         self.wackel_vz = {}                    # Gelenk → Vorzeichen des letzten Wackelns (Rückenmark kann umdrehen)
         self.entwurf = self._entwurf_laden()
+        self.neustart_fuer = set()             # am Jetson gespeicherte Bereiche, die erst nach einem Neustart gelten
         self.da = {}                           # Gelenk → antwortet der Servo? (fehlt: noch nicht geprüft)
         self.mitte_ab = 0.0                    # gleich nach dem Setzen kann noch ein alter Winkel unterwegs sein
         self.mitte = {}                        # Gelenk → Schwenkprobe nach „Mitte setzen“ {"von", "bis", "letzt", "sprung"}
@@ -182,6 +194,13 @@ class Werkstatt:
     # ------------------------------------------------------------------ Dateien
 
     def _pfad(self, name): return os.path.join(self.ordner, name)
+
+    def _aktiv(self, bereich):
+        """Gilt, was eingemessen ist? Der Entwurf sichert sich selbst, aber erst „Speichern“ schreibt momo_gelenke.json. Tom
+        Hals fertig eingemessen und als eingerichtet angezeigt, gelaufen ist er mit den alten Werten."""
+        g = (G.lesen(self._pfad("momo_gelenke.json")) or {}).get("gelenke") or {}
+        w = lambda e: [(e or {}).get(k) for k in ("richtung", "versatz_grad", "referenz_grad", "anschlag_grad", "grenze_grad", "geprueft")]
+        return all(w(g.get(n)) == w(self.entwurf["gelenke"][n]) for n in BEREICHE[bereich][1])
 
     def _entwurf_laden(self):
         d = G.lesen(self._pfad("momo_gelenke_entwurf.json")) or G.lesen(self._pfad("momo_gelenke.json"))
@@ -193,9 +212,20 @@ class Werkstatt:
         for n in G.BEINE:                            # alter Hinweis „sitzt verkehrt herum“: seit 1.3.13 gleicht das Rückenmark es aus
             e = d["gelenke"][n]; passt = G.anschlag_passt(n, e.get("anschlag_grad"))
             if str(e.get("hinweis") or "").startswith("Dreht andersherum"): e["hinweis"] = {True: None, False: RICHTUNG_FALSCH, None: ANDERSHERUM}[passt]
+        self._antennen_richtung(d)
         d.setdefault("stehpose_grad", None)
         if d.get("plus_stand", 1) < PLUS_STAND: self._plus_umrechnen(d)
         return d
+
+    def _antennen_richtung(self, d):
+        """Richtung der Antennen war schon vor dieser Seite bestätigt (antennen.py --richtung): übernehmen, nicht noch einmal fragen."""
+        try:
+            with open(self._pfad("antennen_richtung.json"), encoding="utf-8") as f: r = json.load(f)
+            werte = {n: r.get(n[-1]) for n in ANTENNEN}
+        except (OSError, ValueError, AttributeError): return
+        for n, w in werte.items():
+            e = d["gelenke"][n]
+            if w in (1, -1) and e.get("richtung") is None: e["richtung"] = w; e["geprueft"]["richtung"] = True
 
     @staticmethod
     def _plus_umrechnen(d):
@@ -284,6 +314,8 @@ class Werkstatt:
                 if j and jetzt - t_j >= 0.25:
                     n_j += 1; t_j = jetzt; t = j.lesen(temp=n_j % 8 == 1)
                     if t: self.temp = dict(self.temp or {}, **t)
+                    if n_j % 4 == 2:                 # einmal je Sekunde: von Hand drehen geht nur, wenn wirklich alle stromlos sind
+                        for n, text in j.wache(): self._melden(f"{G.BAUPLAN[n][2]}: hatte wieder Kraft, {text}")
                     self._mitte_fertig()
                 if jetzt - t_live >= 0.25 and self.roh_t:    # Spiegel fürs Studio, 4 Hz
                     self._live_schreiben(); t_live = jetzt
@@ -332,7 +364,7 @@ class Werkstatt:
             ziel["min"], ziel["max"] = (v, v) if ziel["min"] is None else (min(ziel["min"], v), max(ziel["max"], v))
 
     def _mitte_stand(self, n):
-        """Arm-Servo, dessen Mitte nicht passt: „setzen“, danach „probe“. Sonst None."""
+        """Arm-Servo, dessen Mitte nicht passt: „setzen“, danach „probe“. Sonst None. Antennen: nur über „alle auf 0“ (a_mitte_alle)."""
         if not n.startswith("arm_") or self.da.get(n) is False: return None
         if self.entwurf["gelenke"][n].get("mitte_offen"):
             p = self.mitte.get(n) or {}
@@ -395,6 +427,8 @@ class Werkstatt:
             if neu: self._winkel(neu); self.roh_jt = time.time()
 
     def _fertig(self, n, ok, grund, op=None):
+        if n is None: return self._melden("Antennen im Gesten-Tempo: " + (grund if ok else f"abgebrochen – {grund}"))
+        if ok and op == "anfahren": self.gefahren.add(n)
         self.weg_n = None                                               # ab jetzt dreht nur noch der Mensch
         self._melden(f"{G.BAUPLAN[n][2]}: " + ("fertig" if ok else f"abgebrochen – {grund}"))
 
@@ -405,7 +439,7 @@ class Werkstatt:
             except Exception as e: self._melden(f"Bus am Jetson: {type(e).__name__}: {e}"[:120])
 
     def a_bereich(self, d):
-        """Beine, Hals und Kopf oder Arme: Nur der gewählte Bereich ist offen."""
+        """Beine, Hals und Kopf, Arme oder Antennen: Nur der gewählte Bereich ist offen."""
         b = d.get("bereich")
         if b not in BEREICHE: return {"ok": False, "fehler": "unbekannter Bereich"}
         if not self.laeuft: return {"ok": False, "fehler": "erst scharf schalten"}
@@ -424,8 +458,8 @@ class Werkstatt:
         return {"ok": True}
 
     def suchen(self):
-        """Welche Servos antworten? Hals, Kopf und Arme fragt der Jetson selbst (nur Ping, nichts bewegt sich), die Beine meldet das Rückenmark."""
-        for b in ("kopf", "arme"):
+        """Welche Servos antworten? Hals, Kopf, Arme und Antennen fragt der Jetson selbst (nur Ping, nichts bewegt sich), die Beine meldet das Rückenmark."""
+        for b in ("kopf", "arme", "antennen"):
             titel, namen = BEREICHE[b][:2]; g = self.geraet(b)
             if g is None: self.bus_grund[b] = "Adapter nicht gefunden"; self._melden(f"{titel}: Adapter nicht gefunden"); continue
             da = {}
@@ -473,6 +507,7 @@ class Werkstatt:
         titel, namen, _, danach = BEREICHE[self.bereich]
         fehler, j = G.pruefen(self._datei(), namen), self.jetson
         t = self.roh_t if self.bereich == "beine" else self.roh_jt
+        aktiv = {i: self._aktiv(i) for i in BEREICHE}; datei = self._datei()
         gelenke = []
         for n in namen:
             b, e = G.BAUPLAN[n], g[n]
@@ -481,10 +516,10 @@ class Werkstatt:
                             "frei": self._frei(n), "mitte": self._mitte_stand(n), "null": dict(zip(("blick", "text"), MITTE[_art(n)])), "gruppe": next(x[0] for x in GRUPPEN if n in x[2]), "plus": PLUS.get(n), "kurz": KURZ.get(n, ("oben", "unten")), "hinweis": e.get("hinweis"), "stumm": self.da.get(n) is False or bool(j and n not in j.da)})
         alle = [{"name": n, "id": G.BAUPLAN[n][0], "titel": G.BAUPLAN[n][2], "bereich": i, "da": self.da.get(n),
                  "sichtbar": SICHTBAR[_art(n)],
-                 "fertig": all((g[n].get("geprueft") or {}).get(s) for s in G.SCHRITTE)} for i, w in BEREICHE.items() for n in w[1]]
+                 "fertig": aktiv[i] and all((g[n].get("geprueft") or {}).get(s) for s in G.SCHRITTE)} for i, w in BEREICHE.items() for n in w[1]]
         gruende = [x for x in (self._beine_grund(), *(f"{BEREICHE[b][0]}: {t_}. Kabel prüfen und Momo neu starten." for b, t_ in self.bus_grund.items() if b != "beine")) if x]
         return {"verbunden": self.laeuft, "lage_alter_s": None if t is None else round(time.time() - t, 1), "bereich": self.bereich, "titel": titel, "danach": danach, "alle": alle, "gruende": gruende,
-                "bereiche": [{"id": i, "titel": w[0], "warnung": w[2], "offen": len([n for n in w[1] if not all((g[n].get("geprueft") or {}).get(s) for s in G.SCHRITTE)]),
+                "bereiche": [{"id": i, "titel": w[0], "warnung": w[2], "aktiv": aktiv[i], "tempo": i == "antennen" and self.bereich == i and bool(j) and not G.pruefen(datei, w[1]) and self.tempo_frei(), "speicherbar": not aktiv[i] and not G.pruefen(datei, w[1]), "neustart": i in self.neustart_fuer, "offen": len([n for n in w[1] if not all((g[n].get("geprueft") or {}).get(s) for s in G.SCHRITTE)]),
                               "anzahl": len(w[1])} for i, w in BEREICHE.items()],
                 "roh": roh, "gelenk": self.gelenk_grad(), "temp": temp, "messen": me, "gelenke": gelenke,
                 "gruppen": [{"id": i, "titel": t, "gelenke": list(ns), "haltung": h} for i, t, ns, h in GRUPPEN if ns[0] in namen],
@@ -536,17 +571,20 @@ class Werkstatt:
         e = self.entwurf["gelenke"][n]; lo, hi = G.MODELL_GRAD[n]
         rand = 0.0 if (e.get("geprueft") or {}).get("null") and e.get("richtung") in (1, -1) else G.UNGEEICHT_RAND_GRAD
         v = self.roh.get(n)
+        if n in ANTENNEN and e.get("richtung") not in (1, -1):
+            lo += ANTENNE_FREI_GRAD - rand + G.UNGEEICHT_RAND_GRAD
         if e.get("richtung") not in (1, -1) and v is not None and G.richtung_vermutet(n, v, self.entwurf) == -1:
             return [-(hi - rand), -(lo + rand)]           # Anzeige rechnet mit Richtung 1: Grün gespiegelt
         return [lo + rand, hi - rand]
 
     def a_mitte_alle(self, d):
         """Arme wie im Bild ausrichten, dann alle auf einmal auf 0 – wie die Beine. Nichts bewegt sich.
-        Die Stellung im Bild ist die Nullstellung, darum gilt sie danach auch als geprüft."""
-        if self.bereich != "arme" or not self.jetson: return {"ok": False, "fehler": "erst den Bereich Arme öffnen"}
+        Die Stellung im Bild ist die Nullstellung, darum gilt sie danach auch als geprüft. Antennen genauso."""
+        if self.bereich not in MITTE_SETZBAR or not self.jetson: return {"ok": False, "fehler": "erst den Bereich Arme oder Antennen öffnen"}
+        titel = MITTE_SETZBAR[self.bereich]
         fest = ((G.lesen(self._pfad("momo_gelenke.json")) or {}).get("gelenke") or {})
         namen = [n for n in self.jetson.ids if n in self.jetson.da and not ((fest.get(n) or {}).get("geprueft") or {}).get("null")]
-        if not namen: return {"ok": False, "fehler": "Kein Arm-Servo zum Setzen (alle gespeichert oder keiner antwortet)."}
+        if not namen: return {"ok": False, "fehler": f"{titel}: kein Servo zum Setzen (alle gespeichert oder keiner antwortet)."}
         fehler = {}
         for n in namen:
             grund = self.jetson.mitte(n)
@@ -558,20 +596,26 @@ class Werkstatt:
                 e["geprueft"].update({"null": True, "grenzen": False})
         with self.sperre: self.mitte_ab = time.time() + 0.7
         self._entwurf_sichern()
-        self._melden(f"Arme: {len(namen) - len(fehler)} von {len(namen)} auf 0 gesetzt" + (f", nicht: {', '.join(fehler)}" if fehler else ""))
+        self._melden(f"{titel}: {len(namen) - len(fehler)} von {len(namen)} auf 0 gesetzt" + (f", nicht: {', '.join(fehler)}" if fehler else ""))
         return {"ok": not fehler, "fehler": "; ".join(f"{k}: {v}" for k, v in fehler.items()) or None}
 
     def a_wackeln(self, d):
         """Ein Gelenk langsam ein Stück in Plus-Richtung und zurück (Rohwinkel, unabhängig vom Entwurf)."""
         n = self._gelenk(d)
         if self.da.get(n) is False and n in G.BEINE: return {"ok": False, "fehler": f"Servo Nummer {G.BAUPLAN[n][0]} antwortet nicht. Strom und Kabel prüfen."}
+        if n in ANTENNEN and not self.entwurf["gelenke"][n]["geprueft"].get("null"):      # ohne Mitte ist nicht bekannt, wo innen die andere Antenne steht
+            return {"ok": False, "fehler": "Erst beide Antennen senkrecht stellen und „Alle Antennen auf 0 setzen“ drücken."}
         if self._mitte_stand(n): return {"ok": False, "fehler": MITTE_GRUND if self.entwurf["gelenke"][n].get("mitte_offen") else "Erst die Mitte setzen."}
+        r_ = self.entwurf["gelenke"][n].get("richtung")
+        if n in ANTENNEN and r_ not in (1, -1) and abs(self.roh.get(n) or 0.0) < ANTENNE_FREI_GRAD:
+            return {"ok": False, "fehler": "Die Antenne erst von Hand ein Stück nach außen kippen, etwa halb herunter."}
+        vz = r_ if n in ANTENNEN and r_ in (1, -1) else 1                    # Antennen immer zuerst nach außen
         with self.sperre:
             vorher, alt = self.weg_n, self.weg.get(n)
             self.weg[n] = {"min": self.roh.get(n), "max": self.roh.get(n)}; self.weg_n = n
         for grad in (WACKEL_GRAD, WACKEL_KLEIN):
             if n not in G.BEINE:
-                r = self.jetson.wackeln(n, self.entwurf, grad, 8) if self.jetson and n in self.jetson.ids else {"ok": False, "fehler": "erst den Bereich öffnen"}
+                r = self.jetson.wackeln(n, self.entwurf, vz * grad, 8) if self.jetson and n in self.jetson.ids else {"ok": False, "fehler": "erst den Bereich öffnen"}
             else: r = self._bewegen({"t": "werkstatt", "op": "wackeln", "gelenk": n, "grad": grad, "tempo_grad_s": 8})
             if r["ok"] or "Ende seines Bereichs" not in (r["fehler"] or ""): break
         # Das Rückenmark dreht in die Gegenrichtung, wenn das Gelenk am Ende seines Bereichs steht (nie überdrehen):
@@ -647,6 +691,11 @@ class Werkstatt:
 
     def a_messen_start(self, d):
         n = self._gelenk(d)
+        if n not in G.BEINE and self.jetson and n in self.jetson.ids:      # Antenne war beim Messen fest
+            grund, vorher = self.jetson.stromlos(n)
+            if grund: self._melden(f"{G.BAUPLAN[n][2]}: {grund}"); return {"ok": False, "fehler": grund}
+            self._melden(f"{G.BAUPLAN[n][2]}: " + ("stromlos, geprüft" if vorher == 0 else f"war noch unter Kraft (Wert {vorher}), jetzt stromlos, geprüft"))
+        self.gefahren.discard(n)                       # neue Grenzen: erst wieder langsam fahren
         with self.sperre: self.messen = {"gelenk": n, "min": None, "max": None}
         return {"ok": True}
 
@@ -657,7 +706,9 @@ class Werkstatt:
         if not e["geprueft"].get("null"): return {"ok": False, "fehler": "erst die Nullstellung"}
         a, b = sorted((G.gelenk_aus_servo(n, me["min"], self.entwurf), G.gelenk_aus_servo(n, me["max"], self.entwurf)))
         if b - a < 10: return {"ok": False, "fehler": f"nur {b - a:.0f}° bewegt – bitte ganz bis zu beiden Anschlägen"}
+        if n in ANTENNEN and b - a > ANTENNE_MAX_GRAD: return {"ok": False, "fehler": f"{b - a:.0f}° gedreht, das ist zu weit. Die Antenne nur von innen bis ganz nach unten führen, nicht herumdrehen."}
         gr, h = G.grenze_aus_anschlag(n, a, b, self.entwurf.get("rand_grad", G.RAND_GRAD))
+        if n in ANTENNEN: h = [x for x in h if "Klemmt" not in x]        # ohne Anschlag misst der Mensch, so weit er will: kein Zeichen für Klemmen
         e["anschlag_grad"], e["grenze_grad"] = [round(a, 1), round(b, 1)], gr
         e["geprueft"]["grenzen"] = gr[1] - gr[0] >= 5
         passt = G.anschlag_passt(n, e["anschlag_grad"])
@@ -672,10 +723,23 @@ class Werkstatt:
         if not all(e["geprueft"].get(s) for s in G.SCHRITTE): return {"ok": False, "fehler": "erst Richtung, Nullstellung und Grenzen"}
         lo, hi = G.grenzen_grad(self.entwurf, [n])[n]; mitte = (lo + hi) / 2
         ziel = mitte + 0.8 * ((hi if d.get("seite") == "oben" else lo) - mitte)
+        if n in ANTENNEN: ziel = max(ziel, ANTENNE_INNEN_GRAD)
+        self.gefahren.discard(n)
         if n not in G.BEINE:
-            return self.jetson.anfahren(n, self.entwurf, round(ziel, 1), 10) if self.jetson and n in self.jetson.ids else {"ok": False, "fehler": "erst den Bereich öffnen"}
+            return self.jetson.anfahren(n, self.entwurf, round(ziel, 1), 20 if n in ANTENNEN else 10) if self.jetson and n in self.jetson.ids else {"ok": False, "fehler": "erst den Bereich öffnen"}
         self.leitung.senden({"t": "werkstatt", "op": "gelenk", "name": n, "werte": self._eintrag(n)})
         return self._bewegen({"t": "werkstatt", "op": "anfahren", "gelenk": n, "ziel_grad": round(ziel, 1), "tempo_grad_s": 10})
+
+    def a_gesten_tempo(self, d):
+        """Antennen „müssen mit Gestiken real funktionieren, also schnell laufen, also auch im Test“. Erst nach einer
+        langsamen Probefahrt je Antenne (Klemmen fällt dort ohne Schaden auf) oder wenn die Werte schon gespeichert sind."""
+        if self.bereich != "antennen" or not self.jetson: return {"ok": False, "fehler": "erst den Bereich Antennen öffnen"}
+        if G.pruefen(self._datei(), ANTENNEN): return {"ok": False, "fehler": "erst Richtung, Nullstellung und Grenzen für beide Antennen"}
+        if not self.tempo_frei(): return {"ok": False, "fehler": "Erst jede Antenne einmal langsam fahren lassen."}
+        self._entwurf_sichern()
+        return self.jetson.gesten_tempo(self._pfad("momo_gelenke_entwurf.json"))
+
+    def tempo_frei(self): return self._aktiv("antennen") or all(n in self.gefahren for n in ANTENNEN)
 
     def _eintrag(self, n):
         e = self.entwurf["gelenke"][n]
@@ -688,20 +752,24 @@ class Werkstatt:
         self._entwurf_sichern(); return {"ok": True}
 
     def a_speichern(self, d):
-        datei, (titel, namen, _, _) = self._datei(), BEREICHE[self.bereich]
+        bereich = d.get("bereich") or self.bereich
+        if bereich not in BEREICHE: return {"ok": False, "fehler": "unbekannter Bereich"}
+        datei, (titel, namen, _, danach) = self._datei(), BEREICHE[bereich]
         f = G.pruefen(datei, namen)
         if f: return {"ok": False, "fehler": "Noch nicht fertig", "liste": f[:8]}
-        if not self.laeuft: return {"ok": False, "fehler": "erst scharf schalten"}
+        if bereich == "beine" and not self.laeuft: return {"ok": False, "fehler": "erst scharf schalten"}      # geht über das Rückenmark
         # Nur dieser Bereich kommt in die Datei, die anderen behalten, was zuletzt für sie gespeichert wurde.
         ziel = G.lesen(self._pfad("momo_gelenke.json")) or G.leer()
         ziel["gelenke"] = {**G.leer()["gelenke"], **(ziel.get("gelenke") or {}), **{n: copy.deepcopy(datei["gelenke"][n]) for n in namen}}
         ziel["plus_stand"] = PLUS_STAND
         ziel["stehpose_grad"], ziel["rand_grad"] = datei["stehpose_grad"], datei.get("rand_grad", G.RAND_GRAD)
-        if self.bereich != "beine":
+        if bereich != "beine":
             os.makedirs(self.ordner, exist_ok=True)
             stand = G.speichern(self._pfad("momo_gelenke.json"), ziel)["stand"]
+            if bereich == "antennen" and self._antennen_neu(): self.neustart_fuer.discard(bereich)
+            else: self.neustart_fuer.add(bereich); danach = "Das gilt nach dem nächsten Neustart von Momo."
             self._melden(f"{titel} gespeichert: {self._pfad('momo_gelenke.json')}")
-            return {"ok": True, "stand": stand, "abgeschlossen": self._abschluss(ziel)}
+            return {"ok": True, "stand": stand, "danach": danach, "abgeschlossen": self._abschluss(ziel)}
         for n in namen: self.leitung.senden({"t": "werkstatt", "op": "gelenk", "name": n, "werte": self._eintrag(n)}); time.sleep(0.03)
         seit = time.time()
         self.leitung.senden({"t": "werkstatt", "op": "speichern", "stehpose_grad": datei["stehpose_grad"], "rand_grad": datei.get("rand_grad")})
@@ -714,8 +782,14 @@ class Werkstatt:
         self._melden(f"Gespeichert: Rückenmark {a.get('stand')}, Jetson {self._pfad('momo_gelenke.json')}")
         return {"ok": True, "stand": a.get("stand"), "abgeschlossen": self._abschluss(ziel)}
 
+    def _antennen_neu(self):
+        """Antennen lesen ihre Werte sofort neu, kein Neustart nötig. → False, wenn die Steuerung nicht läuft."""
+        g = self.geraet("antennen")
+        try: return bool(g is not None and g.gelenke_laden(self._pfad("momo_gelenke.json")))
+        except Exception as e: self._melden(f"Antennen: {type(e).__name__}: {e}"[:120]); return False
+
     def _abschluss(self, ziel):
-        """Ist nach dem Speichern jedes Gelenk aller drei Bereiche geprüft, ist die Einrichtung abgeschlossen und
+        """Ist nach dem Speichern jedes Gelenk aller Bereiche geprüft, ist die Einrichtung abgeschlossen und
         endet von selbst, sonst blieben die Beine stromlos, bis jemand oben „Servos scharf schalten“ ausstellt. Gespeichert ist sie
         in momo_gelenke.json und im Rückenmark, gilt also auch nach einem Neustart."""
         g = ziel.get("gelenke") or {}

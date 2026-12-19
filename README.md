@@ -2,6 +2,16 @@
 
 **Deutsch** · [English](#english) (English version below)
 
+> **Neu am 19.12.2026, Rückenmark 1.3.28:**
+> - **Im Stand ruhig stehen:** neuer Schalter auf der Seite „Bewegung“, ab Werk aus. Momo macht beim Balancieren dann keine
+>   Schrittbewegung mehr. An Momo geprüft, im Ständer und frei am Boden.
+> - **Servos vermessen:** Beine, Kopf, Arme und Antennen einzeln messen. Beine, Kopf und Antennen sind an Momo gemessen. Bei den
+>   Armen kann die Messung wegen eines einzelnen falschen Spannungswerts abbrechen, daran arbeiten wir.
+> - **Antennen** lassen sich auf der Seite „Gelenke“ einrichten wie alle anderen Gelenke.
+> - Das Laufmodell rechnet auf einem Kern statt auf allen. Das soll den Raspberry Pi kühler halten, am Pi ist das noch nicht gemessen.
+> - **Gehen klappt noch nicht.** Beim ersten Versuch hob Momo die Füße kaum und kippte nach vorn. „Laufen erlauben“ ist ab Werk aus,
+>   lass es aus, bis ein neues Laufmodell da ist.
+
 > **Update auf Rückenmark 1.3.22, bitte einspielen.** Betroffen sind alle, die Version 1.3.18 oder 1.3.19 auf dem Pi haben.
 >
 > Momo ist unser erster Roboter und gehört längst zur Familie. Wir bauen und testen ihn weiter, und was wir dabei finden, geben wir
@@ -200,6 +210,16 @@ Aufbau, Hardware, Videos, Anleitungen und Mitmachen: [Momo-Hardware](https://git
 
 <a id="english"></a>
 ## Momo-Dashboard (English)
+
+> **New on 19 Dec 2026, spine 1.3.28:**
+> - **Stand still:** new switch "Im Stand ruhig stehen" on the "Bewegung" page, off by default. Momo then stops stepping while he
+>   balances. Tested on Momo, in the stand and free on the floor.
+> - **Servo measurement:** measure legs, head, arms and antennas one by one. Legs, head and antennas have been measured on Momo. The arm
+>   measurement can abort because of a single wrong voltage reading, we are working on it.
+> - **Antennas** are set up on the "Gelenke" page like every other joint.
+> - The walking model now runs on one core instead of all of them. This should keep the Raspberry Pi cooler, we have not measured it on the Pi yet.
+> - **Walking does not work yet.** On the first attempt Momo barely lifted his feet and tipped forward. "Laufen erlauben" (allow walking)
+>   is off by default, leave it off until there is a new walking model.
 
 > **Please update to spine 1.3.22.** This concerns everyone running version 1.3.18 or 1.3.19 on the Pi.
 >

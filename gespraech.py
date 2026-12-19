@@ -1038,8 +1038,9 @@ Menschen, die du wiedererkennst (Gesicht oder Stimme): {menschen}
 WERKZEUGE = [
     {"type": "function", "function": {"name": "gesicht", "description": "Zeigt einen Gesichtsausdruck auf dem Display.",
      "parameters": {"type": "object", "properties": {"ausdruck": {"type": "string", "enum": AUSDRUECKE}}, "required": ["ausdruck"]}}},
-    {"type": "function", "function": {"name": "antennen", "description": "Bewegt die beiden Antennen auf dem Kopf.",
-     "parameters": {"type": "object", "properties": {"bewegung": {"type": "string", "enum": ["wackeln"]}}, "required": ["bewegung"]}}},
+    {"type": "function", "function": {"name": "antennen", "description": "Bewegt die beiden Antennen auf dem Kopf: wackeln, haengen (hängen lassen, "
+     "sie bleiben unten, bis du sie aufstellst) oder aufstellen. Deine Antennen sind beweglich, nicht starr.",
+     "parameters": {"type": "object", "properties": {"bewegung": {"type": "string", "enum": ["wackeln", "haengen", "aufstellen"]}}, "required": ["bewegung"]}}},
     {"type": "function", "function": {"name": "merken", "description": "Speichert dauerhaft einen Fakt über eine Person (nur nach Zustimmung) oder neues Wissen über die Welt (person = Wissen).",
      "parameters": {"type": "object", "properties": {"person": {"type": "string", "description": "Name der Person oder Wissen"},
                                                      "fakt": {"type": "string", "description": "kurzer Satz"}}, "required": ["person", "fakt"]}}},
@@ -1100,8 +1101,11 @@ TEXT_SUCHE = ("\n- Internet: Du kannst im Internet nachschauen. Das Programm suc
 # über eine eigene SearXNG-Instanz auf dem Roboter (suche_einrichten.sh). Ausgelöst wird sie fest im Programm, nicht vom
 # Sprachmodell: Gemma 4 E2B hat das Werkzeug im Test bei 6 von 6 passenden Fragen nicht aufgerufen („Klar, ich suche das
 # für dich.“ – und dann nichts). Ablauf: Rückmeldung („Moment, ich schau nach.“) → suchen → aus den Treffern antworten.
-SUCH_BITTE = re.compile(r"\b(such\w*|google\w*|recherchier\w*|(schau|guck|sieh)\w*( mal| bitte| doch)*( nach\b| im internet| online| im netz)|find\w*( mal| bitte)* heraus"
-                        r"|im internet|im netz|online nach|look (it |that )?up|search (for|the web)|busca en internet)\b", re.I)
+# am Gerät: „Beide Arme hoch. … Du bist im Internet.“ löste eine Suche aus (bloßes „im Internet“) – 23 s bis zur Antwort,
+# und die Antwort kam ohne Werkzeuge („beide Arme hoch: fertig“, ohne Bewegung). Jetzt braucht es ein Such-Verb; „guck nach oben/unten/
+# links/rechts“ ist eine Kopfbewegung, keine Suche.
+SUCH_BITTE = re.compile(r"\b(such\w*|google\w*|recherchier\w*|(schau|guck|sieh)\w*( mal| bitte| doch)*( nach\b(?!\s+(oben|unten|links|rechts|vorn\w*|hinten|der|dem|den|mir|dir))| im internet| online| im netz)"
+                        r"|find\w*( mal| bitte)* heraus|(such|schau|guck|find)\w*\b[^.!?]{0,30}\b(im internet|im netz|online)|(im internet|im netz|online)\b[^.!?]{0,25}\b(nach(schau|guck|seh|les)\w*|such\w*)|online nach|look (it |that )?up|search (for|the web)|busca en internet)\b", re.I)
 AKTUELL = re.compile(r"\b(wetter\w*|regnet|schneit|temperatur\w*|nachrichten|news|schlagzeilen|börse|aktienkurs\w*|kurs von|was kostet|wie teuer|wie viel kostet"
                      r"|preis\w* (von|für|vom)|wann spielt|wie hat .{2,30} gespielt|spielstand|bundesliga\w*|tabellenplatz|öffnungszeiten|hat .{2,30} (geöffnet|offen|auf)"
                      r"|verspätung\w*|stau|staus|staumeldung\w*|was läuft .{0,12}(kino|fernsehen|tv))\b", re.I)
@@ -2220,6 +2224,8 @@ DAZWISCHEN_DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"
 # „Momo“ dazwischengerufen (Wert 0,99–1,00), 3-mal folgte kein Satz eines Menschen – Momo blieb mitten in der Antwort still.
 # Jetzt: Spricht nach dem Abbruch FORTSETZEN_S lang niemand, sagt er den unterbrochenen Satz und den Rest der Antwort.
 FORTSETZEN_S, FORTSETZEN_MAX_S = 3.0, 15.0   # MESSEN: Wartezeit; älter als das wird nichts mehr fortgesetzt
+DAZW_ECHT_S = 4.0                          # s nach Momos Redeende: bis dahin muss der Satz des Menschen da sein (Whisper braucht ~1–2 s)
+DAZW_ERKENNER = "sprache2"                 # Fassung des Erkenners in dazwischen.py (Zählstände gelten nur für dieselbe)
 DAZW_HINWEIS_S = 30.0                      # s: so lange nach dem Abbruch geht der Hinweis „du wurdest unterbrochen“ mit der Antwort
 
 
@@ -2263,7 +2269,9 @@ def dazwischen_pruefen(dz, jetzt, sprache_t, spricht, folge_s=None):
     for t_ in list(dz.get("mess_offen", [])):
         if t_ > ende: continue                              # gehört zur nächsten Rede
         dz["mess_offen"].remove(t_)
-        if sprache_t > t_: echt += 1
+        # Jeder spätere Satz (auch 10 s danach, im lebhaften Gespräch fast immer) galt als echter Einwurf. So bestand
+        # die Probe trotz Fehlalarmen, und Momo brach danach seinen Witz grundlos ab. Echt ist der Einwurf nur, wenn der Satz bald kam.
+        if t_ < sprache_t <= ende + DAZW_ECHT_S: echt += 1
         else: fehl += 1; unterbrechen_takt(dz, "treffer")
     return echt, fehl
 
@@ -2328,8 +2336,14 @@ def unterbrechen_laden(datei=None):
     m = j.get("modus")
     # Der Zählstand der Probe stand nur im Speicher. Nach jedem Neustart (Update, Strom) fing sie bei 0 an und kam nie bis 20.
     zahl = lambda k: int(j.get(k, 0)) if isinstance(j.get(k, 0), (int, float)) else 0
-    return {"modus": m if m in ("messen", "an") else "messen", "antworten": zahl("antworten"), "treffer": zahl("treffer"), "fehl": 0, "probe": 0,
-            "offen_t": 0.0, "sprach": False, "mess_offen": []}
+    d = {"modus": m if m in ("messen", "an") else "messen", "antworten": zahl("antworten"), "treffer": zahl("treffer"), "fehl": 0, "probe": 0,
+         "offen_t": 0.0, "sprach": False, "mess_offen": []}
+    # Das Dazwischenreden hört jetzt mit Sprach-Erkennung (dazwischen.VAD_PEGEL). Zählstände des alten Erkenners (Fehlalarme durch
+    # Lüfter/Servos) gelten nicht für den neuen: frisch messen.
+    if datei == DAZWISCHEN_DATEI:
+        d["erkenner"] = DAZW_ERKENNER
+        if j.get("erkenner") != DAZW_ERKENNER: d.update(modus="messen", antworten=0, treffer=0)
+    return d
 
 
 def unterbrechen_merken(d, datei=None):
@@ -2337,7 +2351,8 @@ def unterbrechen_merken(d, datei=None):
         os.makedirs(os.path.dirname(datei or UNTERBRECHEN_DATEI), exist_ok=True)
         ziel = datei or UNTERBRECHEN_DATEI
         with open(ziel + ".neu", "w", encoding="utf-8") as f_:
-            json.dump({"modus": d["modus"], "antworten": d.get("antworten", 0), "treffer": d.get("treffer", 0), "zeit": time.strftime("%d.%m.%Y %H:%M")}, f_)
+            json.dump({"modus": d["modus"], "antworten": d.get("antworten", 0), "treffer": d.get("treffer", 0), "zeit": time.strftime("%d.%m.%Y %H:%M"),
+                       **({"erkenner": d["erkenner"]} if d.get("erkenner") else {})}, f_)
         os.replace(ziel + ".neu", ziel)                   # Stromausfall: alte Datei bleibt ganz
     except Exception: pass
 
@@ -2677,7 +2692,67 @@ WITZE = [
     ("Was macht ein Roboter im Urlaub?", "Er lädt mal so richtig auf."),
     ("Wie nennt man ein Kaninchen im Fitnessstudio?", "Pumpernickel."),
     ("Mein WLAN und ich haben etwas gemeinsam.", "Wir sind beide manchmal nicht ganz verbunden."),
+    # dazu
+    ("Was liegt auf dem Boden und zittert?", "Ein Wackelpudding, der hingefallen ist."),
+    ("Was sagt ein Nullbock zum anderen?", "Nix."),
+    ("Warum hat der Roboter keine Angst im Dunkeln?", "Er hat immer ein paar LEDs dabei."),
+    ("Was ist ein Roboter ohne Akku?", "Ein Möbelstück."),
+    ("Warum war der Roboter so ruhig?", "Er war gerade im Energiesparmodus."),
+    ("Wie nennt man einen Roboter, der immer im Kreis fährt?", "Einen Rundum-Bot."),
+    ("Was sagt die Null zur Acht?", "Schicker Gürtel!"),
+    ("Warum gehen Ameisen nicht in die Kirche?", "Weil sie In-Sekten sind."),
+    ("Was ist das Lieblingsessen von Mathematikern?", "Pi-zza."),
+    ("Was ist weiß und stört beim Essen?", "Eine Lawine."),
+    ("Welcher Fisch kann am besten rechnen?", "Der Zählfisch."),
+    ("Was macht ein Mathelehrer im Garten?", "Wurzeln ziehen."),
+    ("Was sitzt im Dschungel und schummelt?", "Mogli."),
+    ("Was ist gelb und hüpft durch den Wald?", "Ein Gummibär mit Sonnenbrand."),
+    ("Wie nennt man einen Hasen im Weltall?", "Ein Sternschnuppe-Häschen."),
+    ("Was macht ein Hund ohne Beine?", "Egal, er kommt sowieso nicht, wenn man ruft."),
+    ("Warum fliegen Vögel im Winter in den Süden?", "Weil es zu Fuß zu weit ist."),
+    ("Was ist ein Keks, der nie Zeit hat?", "Ein Hektik-Keks."),
+    ("Warum trinken Mäuse keinen Alkohol?", "Weil sie Angst vor dem Kater haben."),
+    ("Was steht auf dem Grabstein eines Mathematikers?", "Damit hat er nicht gerechnet."),
+    ("Was ist ein Schaf ohne Beine?", "Eine Wolke."),
+    ("Was macht ein Bäcker, wenn er gute Laune hat?", "Er ist total aus dem Häuschen. Und aus dem Brötchen."),
+    ("Wie nennt man ein ängstliches Brot?", "Ein Schisserbrot."),
+    ("Was ist schwarz-weiß und sitzt auf der Wäscheleine?", "Ein Zebra nach dem Waschen."),
+    ("Warum können Elefanten nicht Fahrrad fahren?", "Weil sie keinen Daumen zum Klingeln haben."),
+    ("Was sagt der Ozean zum Strand?", "Nichts. Er winkt nur."),
+    ("Was ist braun und schwimmt unter Wasser?", "Ein U-Brot."),
+    ("Was ist rot und sitzt auf dem Klo?", "Eine Tomate mit Bauchweh."),
+    ("Was machen Roboter auf einer Party?", "Sie lassen die Platine kreisen."),
+    ("Warum hat der Computer Schnupfen?", "Er hat ein Fenster offen gelassen."),
 ]
+WITZE_DATEI = os.path.join(os.environ.get("MOMO_WISSEN", "/opt/momo/wissen"), "witze_erzaehlt.json")
+
+_WITZ_NICHT_GEHOERT = re.compile(r"\b(nichts|nix|nicht)\b[^.?!]{0,20}\b(gehört|gehoert|verstanden|mitbekommen)|\bwie bitte\b|\bnochmal den\b|"
+                                 r"\bden (witz )?(nochmal|noch mal)\b|\bwiederhol", re.I)
+S_WITZ_NOCHMAL = ["Okay, nochmal.", "Na gut, noch einmal.", "Dann nochmal von vorn."]
+
+
+def witze_laden(datei=None):
+    """Nummern der schon erzählten Witze (über Neustarts). Nur gültige Nummern."""
+    try:
+        j = json.load(open(datei or WITZE_DATEI, encoding="utf-8"))
+        return [int(i) for i in j.get("erzaehlt", []) if isinstance(i, int) and 0 <= i < len(WITZE)]
+    except Exception: return []
+
+
+def witze_merken(erzaehlt, datei=None):
+    ziel = datei or WITZE_DATEI
+    try:
+        os.makedirs(os.path.dirname(ziel), exist_ok=True)
+        with open(ziel + ".neu", "w", encoding="utf-8") as f_: json.dump({"erzaehlt": list(erzaehlt)}, f_)
+        os.replace(ziel + ".neu", ziel)
+    except Exception as e: print("  Witze merken:", repr(e)[:80])
+
+
+def witz_nicht_gehoert(text):
+    """„Ich hab nichts gehört“, „Wie bitte?“, „Nochmal den Witz“ – gilt nur kurz nach einem Witz."""
+    return bool(_WITZ_NICHT_GEHOERT.search(text or ""))
+
+
 S_WITZ_VOR = ["Okay, pass auf.", "Einen hab ich.", "Na gut, hör zu.", "Der hier ist gut.", "Achtung, Witz."]
 WITZ_NOCH_S = 90.0
 _WITZ_WORT = re.compile(r"\b(flach)?witz(e|en|es|chen)?\b|\bscherz(e)?\b|\bjokes?\b|\b(witzel|bitz|vitz|wetz|wits)\b", re.I)
@@ -5506,6 +5581,13 @@ class Momo:
         if name == "bewegen":                         # einzelne Gelenke
             import gestik_anschluss
             return gestik_anschluss.bewegen_gehirn(self, args)
+        if name == "antennen" and str(args.get("bewegung", "")).lower() in ("haengen", "hängen", "aufstellen"):
+            ab = str(args.get("bewegung")).lower() != "aufstellen"
+            if not self.ant: return "NICHT gemacht: Meine Antennen sind gerade nicht verbunden. Sag das ehrlich."
+            E("werkzeug", "Antennen hängen lassen" if ab else "Antennen aufstellen")
+            print(f"  Antennen: {'hängen lassen (bleiben unten, bis „aufstellen“)' if ab else 'aufstellen'}", flush=True)
+            threading.Thread(target=(lambda: self.ant.halten(*ANT_AUS)) if ab else self.ant.loslassen, daemon=True).start()
+            return "ok, hängen jetzt und bleiben unten" if ab else "ok, stehen wieder"
         if name == "antennen":
             E("werkzeug", "Antennen wackeln")
             if self.in_antwort and self.stimme and self.ant: self.rede_geste = "Freuen"; return "ok"
@@ -7913,6 +7995,9 @@ class Momo:
         # dann aber nix“; sim_witz: bei offener Musik-Rückfrage wurde „Erzähl mal einen Witz“ als Musikrichtung „erzähl witz“ gesucht, bei
         # jeder anderen gespeicherten Rückfrage – auch abgelaufen – ging der Satz ans Gehirn). Nur das kurze „Noch einen!“ wartet, solange
         # eine Rückfrage offen ist (könnte die Antwort darauf sein).
+        if ((self.sprache or "de") == "de" and time.monotonic() - getattr(self, "witz_t", -1e9) < WITZ_NOCH_S and not self.dialog_offen()
+                and witz_nicht_gehoert(text)):
+            self.witz_erzaehlen(text, t_ende, nochmal=True); return          # „Ich hab nichts gehört“ kurz nach dem Witz
         if (self.sprache or "de") == "de" and witz_bitte(text, time.monotonic() - getattr(self, "witz_t", -1e9) < WITZ_NOCH_S and not self.dialog_offen()):
             self.witz_erzaehlen(text, t_ende); return
         if sicher and not self.dialog and Momo.tier_antwort(self, text, t_ende): return     # „Minka.“ auf „Wie heißt sie denn?“ (tier_fragen)
@@ -8376,7 +8461,7 @@ class Momo:
                 tief = getattr(self, "recherche_tief", False)
                 ueber = (" Du hast gerade im Internet gesucht" + (" und die besten Seiten gelesen" if tief else "") + ". Antworte nur aus diesen Treffern, "
                          + ("genau auf die Frage, mit den Angaben von den Seiten (Zeiten, Preise, Namen wörtlich übernehmen), in höchstens vier kurzen Sätzen" if tief else "in zwei bis drei kurzen Sätzen")
-                         + ", und sag, von welcher Seite es stammt. Steht die Antwort nicht darin, sag das ehrlich und sag, was du stattdessen gefunden hast. "
+                         + ", und sag, von welcher Seite es stammt. Steht die Antwort nicht darin, sag das ehrlich und sag, was du stattdessen gefunden hast. Bewegt hast du dich dabei nicht: behaupte keine Bewegung (19.12.2026). "
                          + (GESUND_HINWEIS + " " if GESUND.search(text) else "") + self.such_ergebnis)
                 self.such_ergebnis = None
             if getattr(self, "ueberblick_ergebnis", None) and not intern:   # „Was steht heute an?“: Angaben aus alltag.py und Wetterdienst
@@ -8441,7 +8526,8 @@ class Momo:
             if not intern and koerpergefuehl is not None:       # was ist an, was ist aus
                 try:
                     import rueckenmark_leitung as rl_
-                    ueber += koerpergefuehl.zustand_text(self.hals, getattr(self.k, "arme", None), rl_.ZUSTAND, koerpergefuehl.werkstatt_laufend())
+                    ueber += koerpergefuehl.zustand_text(self.hals, getattr(self.k, "arme", None), rl_.ZUSTAND, koerpergefuehl.werkstatt_laufend(),
+                                                         ant=getattr(self.k, "ant", None))
                 except Exception as e_: print("  Körperzustand:", repr(e_)[:100])
             if not intern and getattr(self, "kg", None) is not None:       # Gelenke werden gerade eingerichtet: Stellung und Bewegung
                 try: ueber += self.kg.lage() + (self.af.lage() if getattr(self, "af", None) is not None else "")
@@ -8496,7 +8582,11 @@ class Momo:
             # Systemtext bleibt gleich → llama-server rechnet ihn nicht jedes Mal neu (Zwischenspeicher); die Lage
             # (Uhrzeit, wen er sieht/hört, Stimmung) steht nur in der neuesten Nachricht.
             fuer_qwen = re.sub(r"\(([^()]{25,})\)", r"[Hinweis, nicht vorlesen: \1]", text).strip()
-            if re.search(r"wackel|beweg", text, re.I) and re.search(r"antenne|ohr|fühler", text, re.I):
+            if re.search(r"antenne|fühler", text, re.I) and re.search(r"häng|haeng|runter|unten|sinken|traurig", text, re.I):
+                self.werkzeug("antennen", {"bewegung": "haengen"})          # auf Zuruf, ohne Werkzeug-Aufruf des Modells
+            elif re.search(r"antenne|fühler", text, re.I) and re.search(r"aufstell|aufricht|\bhoch\b|nach oben|stell\w* .{0,20}auf", text, re.I):
+                self.werkzeug("antennen", {"bewegung": "aufstellen"})
+            elif re.search(r"wackel|beweg", text, re.I) and re.search(r"antenne|ohr|fühler", text, re.I):
                 self.werkzeug("antennen", {"bewegung": "wackeln"})          # auf Zuruf, ohne Werkzeug-Aufruf des Modells
             n = [{"role": "system", "content": system}] + self.verlauf[:-1] + \
                 [{"role": "user", "content": f"[{self.lage()}{ueber}]\n{fuer_qwen}"}]
@@ -9034,14 +9124,27 @@ class Momo:
             os.replace(GRUSS_DATEI + ".neu", GRUSS_DATEI)
         except OSError as e: print("  Grüße merken:", repr(e)[:80])
 
-    def witz_erzaehlen(self, mensch="", t_ende=None):
-        """Einen Witz aus der Sammlung, wörtlich: erst die Frage, kurze Pause, dann die Pointe mit lachendem Gesicht."""
-        if not hasattr(self, "witze_erzaehlt"): self.witze_erzaehlt = []
-        frage, pointe = witz_waehlen(self.witze_erzaehlt)
-        print(f"  Witz Nr. {self.witze_erzaehlt[-1] + 1} von {len(WITZE)} aus der Sammlung"); E("info", "erzählt einen Witz")
-        self.sprechen(wahl(S_WITZ_VOR) + " " + frage, auftakt="frech", mensch=mensch, t_ende=t_ende, woertlich=True)
+    def witz_erzaehlen(self, mensch="", t_ende=None, nochmal=False):
+        """Einen Witz aus der Sammlung, wörtlich: erst die Frage, kurze Pause, dann die Pointe mit lachendem Gesicht.
+        nochmal: den letzten noch einmal (jemand hat ihn nicht gehört). Wird die Frage abgebrochen (Dazwischenreden), kommt keine Pointe,
+        und der Witz zählt nicht als erzählt."""
+        if not hasattr(self, "witze_erzaehlt"): self.witze_erzaehlt = witze_laden()
+        offen = getattr(self, "witz_offen", None)
+        if nochmal and getattr(self, "witz_letzter", None) is not None: i = self.witz_letzter; vor = wahl(S_WITZ_NOCHMAL)
+        elif offen is not None: i = offen; vor = wahl(S_WITZ_VOR)
+        else:
+            witz_waehlen(self.witze_erzaehlt); i = self.witze_erzaehlt.pop(); vor = wahl(S_WITZ_VOR)
+        frage, pointe = WITZE[i]
+        print(f"  Witz Nr. {i + 1} von {len(WITZE)} aus der Sammlung{' (nochmal)' if nochmal else ''}"); E("info", "erzählt einen Witz")
+        self.sprechen(vor + " " + frage, auftakt="frech", mensch=mensch, t_ende=t_ende, woertlich=True)
+        st = getattr(self, "stimme", None)
+        if st is not None and getattr(st, "abgebrochen", False):
+            self.witz_offen, self.witz_letzter, self.witz_t = i, i, time.monotonic()   # nicht zu Ende: zählt nicht; „nichts gehört“ → nochmal
+            print(f"  Witz Nr. {i + 1}: Frage abgebrochen – keine Pointe, zählt nicht als erzählt", flush=True); return
         time.sleep(0.7)
         self.sprechen(pointe, auftakt="lachen", woertlich=True)
+        self.witz_offen, self.witz_letzter = None, i
+        if i not in self.witze_erzaehlt: self.witze_erzaehlt.append(i); witze_merken(self.witze_erzaehlt)
         self.witz_t = time.monotonic()
 
     def stimme_lernen_getippt(self, name):

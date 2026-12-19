@@ -28,6 +28,7 @@ import sys, collections, re
 
 # Gemeinsames Aussehen und Bewegung (web/momo.css, web/momo.js, GSAP lokal): wird in jede Seite vor </head> gesetzt.
 _V = anmeldung.WEB_VERSION.encode()
+START_ID = f"{time.time():.3f}"      # neu nach jedem Start: offene Seiten laden sich dann selbst neu
 RAHMEN = (anmeldung.KOPF_MOBIL.encode() + b'<script src="/web/verdecken.js?v=' + _V + b'"></script><link rel="stylesheet" href="/web/momo.css?v=' + _V + b'"><script src="/web/gsap.min.js?v=' + _V + b'" defer></script>'
           b'<script src="/web/icons.js?v=' + _V + b'" defer></script><script src="/web/kopf.js?v=' + _V + b'" defer></script><script src="/web/momo.js?v=' + _V + b'" defer></script>')
 
@@ -190,7 +191,7 @@ class Handler(kam.Handler):
                 neu = [e[2] for e in EREIGNISSE if e[0] > ab][-30:] if ab else []
                 d_ = {"zustand": ZUSTAND["zustand"], "ausdruck": ZUSTAND["ausdruck"], "bis": _nr[0], "neu": neu}
             w_ = (vital.STAND.get("netz") or {}).get("wlan")                    # Lage im Kopf jeder Seite: Momos Uhr und sein WLAN
-            d_["zeit"] = time.strftime("%d.%m.%Y, %H:%M"); d_["wlan"] = {"ssid": w_.get("ssid"), "signal_dbm": w_.get("signal_dbm")} if w_ else {}
+            d_["start"] = START_ID; d_["zeit"] = time.strftime("%d.%m.%Y, %H:%M"); d_["wlan"] = {"ssid": w_.get("ssid"), "signal_dbm": w_.get("signal_dbm")} if w_ else {}
             d_["musik"] = bool(MUSIK_LAEUFT and MUSIK_LAEUFT()); d_["aus"] = bool(IST_AUS and IST_AUS())
             vb = sys.modules.get("verbindung")              # Wächter (verbindung.py): was da ist, was fehlt, seit wann
             if vb is not None: d_["verbindung"] = vb.kurz()

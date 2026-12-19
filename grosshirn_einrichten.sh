@@ -11,11 +11,13 @@
 # Aufruf am Jetson:  bash ~/inbetriebnahme/grosshirn_einrichten.sh
 set -euo pipefail
 ORDNER=/opt/momo/wissen
+HIER=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 sudo mkdir -p "$ORDNER"; sudo chown momo:momo "$ORDNER"; sudo chmod 700 "$ORDNER"
 PLAN=$(mktemp -d); trap 'rm -rf "$PLAN"' EXIT
 cat > "$PLAN/einrichten.py" <<'PY'
 import getpass, glob, json, os, re, sys, time, urllib.parse, urllib.request
 plan, ordner = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3]); import wissen      # derselbe Weg zum Anbieter wie im Gespräch
 aktionen = []
 
 def env(p):
@@ -42,35 +44,28 @@ def sprachmodell():
     if art == 1:
         url = input("Adresse [https://api.anthropic.com]: ").strip().rstrip("/") or "https://api.anthropic.com"
         token = getpass.getpass("API-Schlüssel (unsichtbar): ").strip()
-        kopf = {"x-api-key": token, "anthropic-version": "2023-06-01"}
-        try: modelle = [m["id"] for m in hole(url + "/v1/models", kopf=kopf)["data"]]
-        except Exception as e: sys.exit(f"Keine Antwort von {url}/v1/models: {e}")
     else:
         url = input("Adresse (z. B. http://100.x.y.z:8000 oder https://api.openai.com): ").strip().rstrip("/")
-        if url.endswith("/v1"): url = url[:-3]
         if not url.startswith("http"): url = "http://" + url
         token = getpass.getpass("Token / API-Schlüssel (unsichtbar, leer = keiner): ").strip()
-        kopf = {"Authorization": "Bearer " + token} if token else {}
-        try: modelle = [m["id"] for m in hole(url + "/v1/models", kopf=kopf)["data"]]
-        except Exception as e: sys.exit(f"Keine Antwort von {url}/v1/models: {e}\n(Adresse, Port, Token, Tailscale prüfen)")
+    url = wissen.basis(url)
+    try: modelle = wissen.modelle(url, "anthropic" if art == 1 else "openai", token, 20)
+    except Exception as e: sys.exit(f"{url}: {wissen.fehlertext(e)}\n(Adresse, Port, Schlüssel, Tailscale prüfen)")
+    such = input(f"{len(modelle)} Modelle. Teil des Namens (leer = die ersten 30): ").strip().lower() if len(modelle) > 30 else ""
+    modelle = [m for m in modelle if such in m.lower()]
+    if not modelle: sys.exit("Kein passendes Modell gefunden.")
     modell = modelle[wahl("Welches Modell", modelle[:30])]
     lokal = re.match(r"https?://(100\.|10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost)", url)
     prio = input(f"Reihenfolge (kleiner = zuerst gefragt) [{10 if lokal else 50}]: ").strip() or str(10 if lokal else 50)
     t = time.monotonic()
     frage = "Wie hoch ist die Zugspitze? Antworte in einem Satz auf Deutsch."
     try:
-        if art == 1:
-            d = hole(url + "/v1/messages", {"model": modell, "max_tokens": 80, "messages": [{"role": "user", "content": frage}]}, kopf, 60)
-            a = "".join(b.get("text", "") for b in d.get("content", []))
-        else:
-            d = hole(url + "/v1/chat/completions", {"model": modell, "max_tokens": 80, "chat_template_kwargs": {"enable_thinking": False},
-                     "messages": [{"role": "user", "content": frage}]}, kopf, 60)
-            a = d["choices"][0]["message"].get("content", "")
+        a = wissen._llm({"URL": url, "MODELL": modell, "TOKEN": token, "TYP": "anthropic" if art == 1 else "openai", "TIMEOUT": 60}, frage, wissen.SYSTEM_FRAGE)
         print(f"Test ({time.monotonic() - t:.1f} s): {a.strip()[:200]}")
     except Exception as e:
-        sys.exit(f"Testfrage fehlgeschlagen: {e}")
+        sys.exit(f"Testfrage fehlgeschlagen: {wissen.fehlertext(e)}")
     eigen = "0"
-    if art == 0:
+    if art == 0 and not wissen.anbieter(url):
         print("  Steht dieses Sprachmodell auf einem eigenen Server (z. B. Apollo bei Koreva)? Dann darf Momo damit sprechen:")
         print("  es bekommt auch Lage, Gedächtnis und Namen. Bei fremden Anbietern (OpenAI, Mistral …) NEIN: die bekommen nur die Sachfrage.")
         eigen = "1" if input("  Eigener Server? [j/N]: ").strip().lower() in ("j", "ja", "y", "yes") else "0"
@@ -117,7 +112,7 @@ else:
     if d: aktionen.append(f"REMOVE {d[wahl('Welchen entfernen', [os.path.basename(x) for x in d])]}")
 open(os.path.join(plan, "aktionen"), "w").write("\n".join(aktionen) + "\n")
 PY
-python3 "$PLAN/einrichten.py" "$PLAN" "$ORDNER" < /dev/tty    # Eingaben von der Tastatur, nicht aus dem Skript
+python3 "$PLAN/einrichten.py" "$PLAN" "$ORDNER" "$HIER" < /dev/tty    # Eingaben von der Tastatur, nicht aus dem Skript
 while read -r was a b; do
   case "$was" in
     INSTALL) sudo install -o momo -g momo -m 600 "$a" "$b"; echo "Gespeichert: $b (nur für momo lesbar)";;

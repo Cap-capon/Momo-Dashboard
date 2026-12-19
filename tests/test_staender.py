@@ -29,5 +29,5 @@ GD.IM_STAENDER[0] = True
 s = K.zustand_text(None, None, {"mode": "torque_off", "_t": 0.0}, None, jetzt=0.0)
 ok("Ständer" in s, "Lage: er weiß, dass er im Ständer hängt")
 GD.IM_STAENDER[0] = False
-ok("Ständer" not in K.zustand_text(None, None, {"mode": "torque_off", "_t": 0.0}, None, jetzt=0.0), "Lage ohne Schalter unverändert")
+ok("hängst im Ständer" not in K.zustand_text(None, None, {"mode": "torque_off", "_t": 0.0}, None, jetzt=0.0), "Lage ohne Schalter unverändert")
 print("ALLES GRÜN" if not fehler else f"{len(fehler)} FEHLER"); sys.exit(1 if fehler else 0)

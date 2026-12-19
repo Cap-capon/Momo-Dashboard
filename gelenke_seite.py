@@ -88,14 +88,15 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:
 <main>
 <section class="karte" id="k_scharf">
  <label class="scharf"><input type="checkbox" role="switch" id="scharf"><span><b>Ich weiß, was ich tue: Servos scharf schalten</b>
- <span class="leise" id="t_scharf">Schaltet Beine, Arme, Hals und Kopf zum Einrichten frei.</span></span></label>
+ <span class="leise" id="t_scharf">Schaltet Beine, Arme, Hals, Kopf und Antennen zum Einrichten frei.</span></span></label>
  <p class="meld" id="m_start"></p>
 </section>
+<section class="karte" id="k_aktiv" hidden aria-live="polite"></section>
 <div class="zwei">
 <section class="karte figur"><h2>Welcher Servo ist das?</h2>
  <div id="figur"></div>
  <div class="legende"><span><i class="da"></i>antwortet</span><span><i class="weg"></i>antwortet nicht</span><span><i></i>noch nicht geprüft</span><span><i class="fertig"></i>eingerichtet</span></div>
- <p class="leise">So wie hier steht Momo in der Mittelstellung: Beine gestreckt, Arme gerade runter, Kopf gerade.</p>
+ <p class="leise">So wie hier steht Momo in der Mittelstellung: Beine gestreckt, Arme gerade runter, Kopf gerade, Antennen senkrecht.</p>
  <div id="f_info" aria-live="polite"></div>
  <div class="knoepfe"><button id="b_suchen" hidden>Servos neu suchen</button></div>
 </section>
@@ -108,7 +109,7 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:
  <h2>1 · Vorbereiten</h2>
  <p class="leise">Hier lernt Momo, wo seine Gelenke gerade sind und wie weit sie gehen dürfen. Das machst du einmal nach dem Bauen und nach jedem Umbau.</p>
  <p>Bevor du oben scharf schaltest:</p>
- <ul><li>Momo liegt auf dem Rücken oder hängt im Ständer. Die Füße berühren nichts, die Arme hängen frei.</li>
+ <ul><li>Momo liegt auf dem Rücken oder hängt im Ständer. Die Füße berühren nichts, die Arme hängen frei. Neben dem Kopf ist Platz für die Antennen.</li>
  <li>Er hängt am Netzteil, nicht am Akku.</li>
  <li>Eine Hand ist am Not-Aus (XT60-Brücke). Wenn etwas klemmt oder komisch klingt: sofort ziehen.</li>
  <li>Ein Erwachsener ist dabei.</li></ul>
@@ -143,6 +144,9 @@ label.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0;font-size:
  <h2>5 · Probefahrt</h2>
  <p class="leise">Jedes Gelenk fährt langsam fast bis an seine neue Grenze und zurück. Klemmt es, hört es von selbst auf.</p>
  <div class="liste" id="p_liste"></div>
+ <div id="p_tempo" hidden><h3>So schnell wie bei einer Geste</h3>
+  <p>Beide Antennen hängen kurz herunter, schnellen hoch und spielen „Freuen“ mit vollem Tempo. Hände und Kabel weg.</p>
+  <div class="knoepfe"><button class="gross haupt" id="b_tempo">Beide im Gesten-Tempo</button></div><p class="leise" id="p_tempo_t"></p></div>
 </section>
 
 <section class="karte" data-s="5" hidden>
@@ -163,8 +167,9 @@ const $=s=>document.querySelector(s), esc=t=>String(t??'').replace(/[&<>"]/g,c=>
 async function post(a,d){const r=await fetch('/gelenke/'+a,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})});return r.json();}
 function erledigt(s){if(!Z)return false;const g=Z.gelenke;
  if(s===0)return Z.verbunden; if(s===1)return g.every(x=>x.geprueft&&x.geprueft.richtung); if(s===2)return g.every(x=>x.geprueft&&x.geprueft.null);
- if(s===3)return g.every(x=>x.geprueft&&x.geprueft.grenzen); if(s===4)return g.every(x=>x.probe); return Z.fertig;}
-function schritteZeichnen(){$('#schritte').innerHTML=NAMEN_S.map((n,i)=>`<button data-i="${i}" ${i===schritt?'aria-current="step"':''} class="${erledigt(i)?'erledigt':''}" ${(!Z||!Z.verbunden)&&i>0?'disabled':''}>${i+1} ${n}</button>`).join('');
+ if(s===3)return g.every(x=>x.geprueft&&x.geprueft.grenzen); if(s===4)return g.every(x=>x.probe); return gespeichert();}
+function gespeichert(){return !!(Z.bereiche.find(b=>b.id===Z.bereich)||{}).aktiv;}
+function schritteZeichnen(){$('#schritte').innerHTML=NAMEN_S.map((n,i)=>`<button data-i="${i}" ${i===schritt?'aria-current="step"':''} class="${erledigt(i)?'erledigt':''}" ${(!Z||!Z.verbunden)&&i>0?'disabled':''}>${i+1} ${n}${i===5&&Z&&Z.fertig&&!gespeichert()?' (noch offen)':''}</button>`).join('');
  document.querySelectorAll('[data-s]').forEach(e=>e.hidden=+e.dataset.s!==schritt);}
 $('#schritte').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;schritt=+b.dataset.i;zeichnen();};
 // ---- Schalter: verbinden und Servos suchen; aus = alles stromlos, Verbindung zu
@@ -175,7 +180,7 @@ $('#scharf').onchange=async e=>{const an=e.target.checked;schaltet=true;e.target
 $('#b_suchen').onclick=async()=>{const b=$('#b_suchen');b.disabled=true;b.textContent='Suche …';const r=await post('suchen');b.disabled=false;b.textContent='Servos neu suchen';await holen();if(!r.ok)meld(r.fehler);};
 // ---- Grafik: Momo von vorn, seine rechte Seite ist links im Bild
 let laeuft=null, fSig='';
-const ORT={head_roll:[735,650],head_yaw:[865,650],head_pitch:[800,766],neck_pitch:[800,880]};   // Bildpunkte wie in web/gen_gelenke.py
+const ORT={antenne_r:[700,255],antenne_l:[900,255],head_roll:[735,650],head_yaw:[865,650],head_pitch:[800,766],neck_pitch:[800,880]};   // Bildpunkte wie in web/gen_gelenke.py
 [[1,'left','l'],[-1,'right','r']].forEach(([v,s,k])=>{const x=d=>800+v*d;
  Object.assign(ORT,{[s+'_hip_yaw']:[x(88),1028],[s+'_hip_roll']:[x(88),1143],[s+'_hip_pitch']:[x(262),1140],[s+'_knee']:[x(227),1325],[s+'_ankle']:[x(227),1512],
   ['arm_'+k+'_1']:[x(280),872],['arm_'+k+'_2']:[x(400),855],['arm_'+k+'_3']:[x(400),1030],['arm_'+k+'_4']:[x(400),1165],['arm_'+k+'_5']:[x(400),1300]});});
@@ -199,9 +204,9 @@ $('#figur').onkeydown=e=>{const s=e.target.closest('.servo');if(s&&(e.key==='Ent
 const nr=n=>{const g=Z.alle.find(x=>x.name===n);return g?`<span class="marke werte">Nr. ${g.id}</span> `:'';};
 function gelenk(n){return Z.gelenke.find(x=>x.name===n);}
 function marke(ok,f){return ok?'<span class="marke ok">erledigt</span>':(f?'<span class="marke f">prüfen</span>':'<span class="marke">offen</span>');}
-// ---- Bereich: Beine, Hals und Kopf, Arme
+// ---- Bereich: Beine, Hals und Kopf, Arme, Antennen
 function bereicheZeichnen(){const e=$('#bereiche');e.hidden=!Z.verbunden;
- e.innerHTML=(Z.bereiche||[]).map(b=>`<button data-b="${b.id}" ${b.id===Z.bereich?'aria-current="step"':''} class="${b.offen?'':'erledigt'}">${esc(b.titel)} ${b.offen?`(${b.anzahl-b.offen} von ${b.anzahl})`:''}</button>`).join('');
+ e.innerHTML=(Z.bereiche||[]).map(b=>`<button data-b="${b.id}" ${b.id===Z.bereich?'aria-current="step"':''} class="${b.offen||!b.aktiv?'':'erledigt'}">${esc(b.titel)} ${b.offen?`(${b.anzahl-b.offen} von ${b.anzahl})`:b.aktiv?'':'(noch nicht aktiv)'}</button>`).join('');
  const st=Z.gelenke.filter(g=>g.stumm).map(g=>g.titel),t=Z.verbunden?[...Z.gruende]:[];
  if(Z.verbunden&&st.length&&st.length<Z.gelenke.length)t.push(`Antworten nicht: ${st.join(', ')}. Strom aus, Kabel prüfen, wieder einschalten und „Servos neu suchen“ drücken. Die übrigen kannst du schon einrichten.`);
  $('#h_bereich').hidden=!t.length;$('#h_bereich').innerHTML=t.map(x=>`<p class="hinweis" style="margin-top:0">${esc(x)}</p>`).join('');}
@@ -226,16 +231,18 @@ function skalaZeichnen(){const g=gelenk(rWahl),w=Z.gelenk[rWahl],el=$('#r_skala'
  $('#m_weg').textContent=da?`bewegt: ${grad(spur.b-spur.a)}`:'';}
 // Bild der Mittelstellung: Lot = so muss die Linie laufen, Ring = dieser Servo
 const MITTE_ORTE=/*ORTE*/;
-function mitteBild(gr,blick,wer){const o=MITTE_ORTE[gr][blick],x=o.lot,links=gr.endsWith('_l');
- return `<svg class="mbild" viewBox="50 10 300 380" role="img" aria-label="Mittelstellung, Ansicht von ${blick==='vorn'?'vorn':'der Seite'}"><image href="/web/mitte_${gr}_${blick}.png" width="400" height="400"/><line class="lot" x1="${x}" x2="${x}" y1="24" y2="352"/>`
+function mitteBild(gr,blick,wer){const o=MITTE_ORTE[gr][blick],lote=[].concat(wer&&Array.isArray(o.lot)?o[wer][0]:o.lot),links=gr.endsWith('_l');
+ return `<svg class="mbild" viewBox="50 10 300 380" role="img" aria-label="Mittelstellung, Ansicht von ${blick==='vorn'?'vorn':'der Seite'}"><image href="/web/mitte_${gr}_${blick}.png" width="400" height="400"/>${lote.map(x=>`<line class="lot" x1="${x}" x2="${x}" y1="24" y2="352"/>`).join('')}`
   +(wer?`<circle class="ring" cx="${o[wer][0]}" cy="${o[wer][1]}" r="17"/>`:'')
   +(blick==='seite'?`<text x="${links?58:342}" y="380" text-anchor="${links?'start':'end'}">${links?'← vorn':'vorn →'}</text>`:'')+'</svg>';}
 let alle0Bereit=false;
+const ALLE0={arme:{wer:'Alle Arme',text:'Beide Arme gerade nach unten hängen lassen wie im Bild, Ellbogen gestreckt, Greifer zu.',bereit:'Arme hängen wie im Bild? Noch einmal drücken'},
+ antennen:{wer:'Alle Antennen',text:'Beide Antennen gerade nach oben stellen wie im Bild. Kippen sie weg, halte sie fest, bis die Meldung kommt.',bereit:'Antennen stehen senkrecht? Noch einmal drücken'}};
 function richtungZeichnen(){const offen=Z.gelenke.filter(x=>!(x.geprueft&&x.geprueft.richtung));if(!rWahl||!gelenk(rWahl))rWahl=(offen.find(g=>!g.stumm)||offen[0]||Z.gelenke[0]).name;
  const g=gelenk(rWahl),w=Z.gelenk[rWahl],[a,b]=g.frei,raus=w!=null&&(w<a||w>b),lauf=laeuft===rWahl,s=(Z.alle.find(x=>x.name===rWahl)||{}).sichtbar||'',k=Z.gelenke.indexOf(g)+1;
- setze($('#r_kopf'),`<p class="frage">${nr(rWahl)}${esc(g.titel)} <span class="marke">${k} von ${Z.gelenke.length}</span></p><p style="margin:0">Dieser Servo ${esc(s)}.</p>${g.hinweis?`<div class="hinweis">${esc(g.hinweis)}</div>`:''}${Z.bereich==='arme'&&Z.gelenke.some(x=>!x.stumm&&!(x.geprueft&&x.geprueft.null))?`<div class="hinweis"><b>Zuerst alle Arme auf 0.</b> Beide Arme gerade nach unten hängen lassen wie im Bild, Ellbogen gestreckt, Greifer zu. Dann einmal drücken. Nichts bewegt sich dabei.<div class="knoepfe"><button class="gross haupt" id="b_alle0" ${beschaeftigt?'disabled':''}>${alle0Bereit?'Arme hängen wie im Bild? Noch einmal drücken':'Alle Arme auf 0 setzen'}</button></div></div>`:''}`);
+ setze($('#r_kopf'),`<p class="frage">${nr(rWahl)}${esc(g.titel)} <span class="marke">${k} von ${Z.gelenke.length}</span></p><p style="margin:0">Dieser Servo ${esc(s)}.</p>${g.hinweis?`<div class="hinweis">${esc(g.hinweis)}</div>`:''}${ALLE0[Z.bereich]&&Z.gelenke.some(x=>!x.stumm&&!(x.geprueft&&x.geprueft.null))?`<div class="hinweis"><b>Zuerst ${ALLE0[Z.bereich].wer.toLowerCase().replace(/ ./,x=>x.toUpperCase())} auf 0.</b> ${ALLE0[Z.bereich].text} Dann einmal drücken. Nichts bewegt sich dabei.<div class="knoepfe"><button class="gross haupt" id="b_alle0" ${beschaeftigt?'disabled':''}>${alle0Bereit?ALLE0[Z.bereich].bereit:ALLE0[Z.bereich].wer+' auf 0 setzen'}</button></div></div>`:''}`);
  const b0=$('#b_alle0');if(b0)b0.onclick=async()=>{if(!alle0Bereit){alle0Bereit=true;setTimeout(()=>{alle0Bereit=false;zeichnen();},6000);return zeichnen();}
-  alle0Bereit=false;beschaeftigt=true;zeichnen();const r=await post('mitte_alle',{});beschaeftigt=false;spur=null;rGewackelt=false;await holen();meld(r.ok?'Alle Arme stehen auf 0. Jetzt Gelenk für Gelenk „Bewegen“.':r.fehler);};
+  alle0Bereit=false;beschaeftigt=true;zeichnen();const r=await post('mitte_alle',{});beschaeftigt=false;spur=null;rGewackelt=false;await holen();meld(r.ok?ALLE0[Z.bereich].wer+' stehen auf 0. Jetzt Gelenk für Gelenk „Bewegen“.':r.fehler);};
  skalaZeichnen();
  setze($('#r_mitte'),`<div class="mbox">${mitteBild(g.gruppe,g.null.blick,g.name)}<div><b>So steht es in der Mitte (0°)</b><p>${esc(g.null.text)}</p><p class="leise">Ansicht von ${g.null.blick==='vorn'?'vorn':'der Seite'}. Der Ring zeigt den Servo, die gestrichelte Linie ist senkrecht.</p></div></div>`);
  const weg=spur&&spur.n===rWahl?Math.max(spur.b-spur.a,Z.weg&&Z.weg[rWahl]||0):(Z.weg&&Z.weg[rWahl]||0),m=g.mitte,dran=g.stumm?0:m?1:rGewackelt?3:lauf?2:raus?1:2;
@@ -278,7 +285,7 @@ function balken(g){const me=Z.messen&&Z.messen.gelenk===g.name&&Z.messen.von!=nu
  h+=`<span class="skala" style="left:${p(g.bauplan[0])}">${g.bauplan[0]}°</span><span class="skala" style="left:${p(g.bauplan[1])}">${g.bauplan[1]}°</span></div>`;return h;}
 function grenzenZeichnen(){if(!gWahl||!gelenk(gWahl))gWahl=(Z.gelenke.find(x=>!x.geprueft.grenzen)||Z.gelenke[0]).name;const g=gelenk(gWahl);
  const misst=Z.messen&&Z.messen.gelenk===gWahl;
- let h=`<p class="frage">${nr(gWahl)}${esc(g.titel)} <span class="leise werte">${Z.gelenk[gWahl]!=null?Z.gelenk[gWahl].toFixed(1)+'°':''}</span></p>`+balken(g);
+ let h=`<p class="frage">${nr(gWahl)}${esc(g.titel)} <span class="leise werte">${Z.gelenk[gWahl]!=null?Z.gelenk[gWahl].toFixed(1)+'°':''}</span></p>`+balken(g)+(Z.bereich==='antennen'?'<p>Nach innen nur so weit, bis sie die andere Antenne fast berührt. Nach außen, bis sie ganz herunterhängt. Nicht weiter herumdrehen, hier gibt es keinen Anschlag.</p>':'');
  if(misst)h+=`<p class="leise werte">Bisher geschafft: ${Z.messen.von==null?'–':Z.messen.von.toFixed(0)+'° bis '+Z.messen.bis.toFixed(0)+'°'}</p>`;
  h+=`<div class="knoepfe">${misst?'<button class="gross haupt" id="b_mfertig">Fertig</button>':'<button class="gross haupt" id="b_mstart">Messen</button>'}</div>`;
  if(g.geprueft.grenzen)h+=`<div class="ok-box">Momo darf ${g.grenze[0]}° bis ${g.grenze[1]}° (Anschläge ${g.anschlag[0]}° und ${g.anschlag[1]}°).</div>`;
@@ -286,30 +293,45 @@ function grenzenZeichnen(){if(!gWahl||!gelenk(gWahl))gWahl=(Z.gelenke.find(x=>!x
  $('#g_inhalt').innerHTML=h;
  $('#g_liste').innerHTML=Z.gelenke.map(x=>`<div class="zeile ${x.name===gWahl?'aktiv':''}" data-n="${x.name}"><span>${nr(x.name)}${esc(x.titel)}</span>${marke(x.geprueft.grenzen)}</div>`).join('');
  const s=$('#b_mstart'),f=$('#b_mfertig');
- if(s)s.onclick=async()=>{if(!gelenk(gWahl).geprueft.null)return meld('Erst die Nullstellung für dieses Gelenk.');await post('messen_start',{gelenk:gWahl});await holen();};
+ if(s)s.onclick=async()=>{if(!gelenk(gWahl).geprueft.null)return meld('Erst die Nullstellung für dieses Gelenk.');const r=await post('messen_start',{gelenk:gWahl});if(!r.ok)meld(r.fehler);await holen();};
  if(f)f.onclick=async()=>{const r=await post('messen_fertig',{gelenk:gWahl});await holen();
   gErg[gWahl]=(r.hinweise||[]).map(t=>`<div class="hinweis">${esc(t)}</div>`).join('')+(r.ok?'':`<div class="hinweis">${esc(r.fehler||'')}</div>`);zeichnen();
   if(r.ok){const n=Z.gelenke.find(x=>!x.geprueft.grenzen);if(n)setTimeout(()=>{gWahl=n.name;zeichnen();},1500);}};}
 $('#g_liste').onclick=e=>{const z=e.target.closest('.zeile');if(z&&!(Z.messen)){gWahl=z.dataset.n;zeichnen();}};
 // ---- 5 Probefahrt
-const PROBE={};
-function probeZeichnen(){Z.gelenke.forEach(g=>g.probe=PROBE[g.name]==='ok');
+const PROBE={};let TEMPO='';
+function tempoZeichnen(){const b=Z.bereiche.find(x=>x.id===Z.bereich)||{};$('#p_tempo').hidden=Z.bereich!=='antennen';
+ $('#b_tempo').disabled=!b.tempo||beschaeftigt;$('#p_tempo_t').textContent=TEMPO||(b.tempo?'':'Erst jede Antenne einmal langsam fahren lassen.');}
+$('#b_tempo').onclick=async()=>{beschaeftigt=true;TEMPO='Läuft …';zeichnen();const r=await post('gesten_tempo');
+ if(!r.ok){beschaeftigt=false;TEMPO=r.fehler;return zeichnen();}
+ setTimeout(async()=>{beschaeftigt=false;await holen();const m=(Z.meldungen||[]).filter(x=>/Gesten-Tempo/.test(x[1])).slice(-1)[0];TEMPO=m?m[1]:'keine Rückmeldung';zeichnen();},r.dauer_s*1000);};
+function probeZeichnen(){Z.gelenke.forEach(g=>g.probe=PROBE[g.name]==='ok');tempoZeichnen();
  $('#p_liste').innerHTML=Z.gelenke.map(g=>{const bereit=g.geprueft.richtung&&g.geprueft.null&&g.geprueft.grenzen;
-  return `<div class="zeile" style="cursor:default"><span>${nr(g.name)}${esc(g.titel)} <span class="marke ${PROBE[g.name]==='ok'?'ok':PROBE[g.name]?'f':''}">${PROBE[g.name]==='ok'?'gut':PROBE[g.name]||''}</span></span><span><button data-p="${g.name}" data-seite="unten" ${bereit&&!beschaeftigt?'':'disabled'}>${esc((g.kurz||[])[1]||'unten')}</button> <button data-p="${g.name}" data-seite="oben" ${bereit&&!beschaeftigt?'':'disabled'}>${esc((g.kurz||[])[0]||'oben')}</button></span></div>`;}).join('');
+  return `<div class="zeile" style="cursor:default;display:flex;justify-content:space-between;flex-wrap:wrap"><span>${nr(g.name)}${esc(g.titel)} <span class="marke ${PROBE[g.name]==='ok'?'ok':PROBE[g.name]?'f':''}">${PROBE[g.name]==='ok'?'gut':PROBE[g.name]||''}</span></span><span style="display:flex;flex-wrap:wrap;gap:8px"><button data-p="${g.name}" data-seite="unten" ${bereit&&!beschaeftigt?'':'disabled'}>${esc((g.kurz||[])[1]||'unten')}</button> <button data-p="${g.name}" data-seite="oben" ${bereit&&!beschaeftigt?'':'disabled'}>${esc((g.kurz||[])[0]||'oben')}</button></span></div>`;}).join('');
  $('#p_liste').querySelectorAll('[data-p]').forEach(b=>b.onclick=async()=>{beschaeftigt=true;const n=b.dataset.p,alt=JSON.stringify((Z.meldungen||[]).slice(-1)[0]),r=await post('probefahrt',{gelenk:n,seite:b.dataset.seite});
   if(!r.ok){beschaeftigt=false;PROBE[n]=r.fehler||'ging nicht';return zeichnen();}
   setTimeout(async()=>{beschaeftigt=false;await holen();const m=(Z.meldungen||[]).slice(-1)[0],neu=m&&JSON.stringify(m)!==alt;PROBE[n]=!neu?'keine Rückmeldung':/abgebrochen/.test(m[1])?'klemmt':'ok';zeichnen();},((r.dauer_s||2)+0.5)*1000);zeichnen();});}
+// ---- Eingemessen, aber noch nicht aktiv
+let aSig='',aMeld='';
+function aktivZeichnen(){const l=(Z.bereiche||[]).filter(b=>b.speicherbar),n=(Z.bereiche||[]).filter(b=>b.neustart&&!b.speicherbar),sig=JSON.stringify([l,n,Z.verbunden,aMeld]);
+ if(sig===aSig)return;aSig=sig;const e=$('#k_aktiv');e.hidden=!l.length&&!n.length;
+ e.innerHTML=l.map(b=>`<h2>${esc(b.titel)}: eingemessen, aber noch nicht aktiv</h2><p>Momo bewegt sich noch mit den alten Werten.${b.id==='beine'&&!Z.verbunden?' Für die Beine zuerst oben „Servos scharf schalten“ einschalten, Momo dabei im Ständer.':' Neu einmessen musst du nichts.'}</p>
+ <div class="knoepfe"><button class="gross haupt" data-aktiv="${b.id}" ${b.id==='beine'&&!Z.verbunden?'disabled':''}>Jetzt speichern</button></div>`).join('')+
+ (n.length?`<h2>Gespeichert: ${n.map(b=>esc(b.titel)).join(', ')}</h2><p>Die neuen Werte gelten nach einem Neustart: <a href="/einstellungen">Einstellungen</a>, „Momo neu starten“.</p>`:'')+(aMeld?`<p class="meld">${esc(aMeld)}</p>`:'');}
+$('#k_aktiv').onclick=async e=>{const b=e.target.closest('[data-aktiv]');if(!b||b.disabled)return;b.disabled=true;b.textContent='Speichere …';let r;
+ try{r=await post('speichern',{bereich:b.dataset.aktiv});}catch(x){r={fehler:'Momo ist nicht erreichbar.'};}
+ aMeld=r.ok?'':'Nicht gespeichert: '+r.fehler+(r.liste?': '+r.liste.join('; '):'');aSig='';await holen();};
 // ---- 6 Speichern
-function speichernZeichnen(){$('#s_inhalt').innerHTML=Z.fertig?`<div class="ok-box">${esc(Z.titel)}: alle ${Z.gelenke.length} Gelenke sind eingerichtet. Jetzt speichern.</div>`:
+function speichernZeichnen(){$('#s_inhalt').innerHTML=Z.fertig?`<div class="ok-box">${esc(Z.titel)}: alle ${Z.gelenke.length} Gelenke sind eingemessen. ${gespeichert()?'Die Werte sind gespeichert.':'Noch nicht aktiv, jetzt speichern.'}</div>`:
  '<p>Dein Stand bleibt gemerkt, auch wenn du später weitermachst. Noch offen:</p><ul>'+Z.fehler.slice(0,10).map(f=>`<li>${esc(f)}</li>`).join('')+'</ul>';$('#b_speichern').disabled=!Z.fertig||!Z.verbunden;}
 $('#b_speichern').onclick=async()=>{$('#m_speichern').textContent='Speichere …';const r=await post('speichern');
- $('#m_speichern').textContent=r.ok?(r.abgeschlossen?'Gespeichert. Die Einrichtung ist abgeschlossen und beendet. Einschalten jetzt auf der Seite Bewegung.':`Gespeichert. ${Z.danach}`):(r.fehler+': '+(r.liste||[]).join('; '));await holen();};
+ $('#m_speichern').textContent=r.ok?(r.abgeschlossen?'Gespeichert. Die Einrichtung ist abgeschlossen und beendet. Einschalten jetzt auf der Seite Bewegung.':`Gespeichert. ${r.danach||Z.danach}`):(r.fehler+': '+(r.liste||[]).join('; '));await holen();};
 function meld(t){if(t){const d=document.createElement('div');d.className='hinweis';d.textContent=t;document.querySelector('[data-s="'+schritt+'"]').append(d);setTimeout(()=>d.remove(),6000);}}
 function zeichnen(){if(!Z)return;const n_=Z.alle.filter(g=>g.da===true).length;$('#chip').textContent=Z.verbunden?`scharf, ${n_} von ${Z.alle.length} Servos antworten`:'aus';
  if(!schaltet)$('#scharf').checked=Z.verbunden;$('#k_scharf').classList.toggle('an',Z.verbunden);
- $('#t_scharf').textContent=Z.verbunden?'Scharf. Bewegt wird nur auf Knopfdruck. Zum Abschalten den Schalter wieder ausstellen.':'Schaltet Beine, Arme, Hals und Kopf zum Einrichten frei.';
+ $('#t_scharf').textContent=Z.verbunden?'Scharf. Bewegt wird nur auf Knopfdruck. Zum Abschalten den Schalter wieder ausstellen.':'Schaltet Beine, Arme, Hals, Kopf und Antennen zum Einrichten frei.';
  $('#chip').classList.toggle('an',Z.verbunden);if(!Z.verbunden&&schritt>0)schritt=0;
- schritteZeichnen();bereicheZeichnen();if(schritt===1)richtungZeichnen();if(schritt===2)nullZeichnen();if(schritt===3)grenzenZeichnen();if(schritt===4)probeZeichnen();if(schritt===5)speichernZeichnen();figurZeichnen();
+ aktivZeichnen();schritteZeichnen();bereicheZeichnen();if(schritt===1)richtungZeichnen();if(schritt===2)nullZeichnen();if(schritt===3)grenzenZeichnen();if(schritt===4)probeZeichnen();if(schritt===5)speichernZeichnen();figurZeichnen();
  $('#meldungen').innerHTML=(Z.meldungen||[]).slice().reverse().map(m=>`<div class="meld">${esc(m[0])} · ${esc(m[1])}</div>`).join('')||'–';}
 async function holen(){try{const r=await fetch('/gelenke.json',{cache:'no-store'});if(r.status===401){location.reload();return;}Z=await r.json();Z.gelenke.forEach(g=>g.probe=PROBE[g.name]==='ok');}catch(e){return;}
  if(!gedrueckt)zeichnen();}

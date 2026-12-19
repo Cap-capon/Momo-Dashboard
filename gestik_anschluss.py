@@ -73,6 +73,7 @@ def einrichten(koerper, wach=lambda: True, ereignis=None, werkzeuge_fern=None, c
     lauf = BW._W[0].lauf if BW._W else None        # ohne Leitung zum Rückenmark: None
     if lauf:
         lauf.hals, lauf.geht = hals, lz.befehl_gesendet
+        if hals is not None: hals.lauf_art = lambda: lauf.art     # Balancieren ≠ Gehen für die Kopfhaltung
         if hals is not None: hals.melden = lauf.kopf_melden
     if hals is not None: hals.laeuft = lz            # Geh-Regel des Kopfes (Hals 0°, Rollen ±15°), sobald das Rückenmark „walk“ meldet
     if arme is not None and arme.eingerichtet:
@@ -192,10 +193,15 @@ def bewegen_gehirn(momo, args):
     import gelenk_bewegen as B
     d = DIRIGENT[0]
     if d is None: return "NICHT gemacht: Kopf und Arme sind nicht verbunden. Sag das ehrlich."
-    w = (args or {}).get("gelenke") or {}
-    if not isinstance(w, dict): return "NICHT gemacht: gelenke muss {gelenk: Grad} sein."
-    sauber, fehler = B.wunsch_pruefen(w)
-    g = B.geste(sauber, (args or {}).get("halten_s"))
+    w = (args or {}).get("stufen") or (args or {}).get("gelenke") or {}
+    if isinstance(w, dict): w = [w]
+    if not isinstance(w, list) or not all(isinstance(x, dict) for x in w):
+        return "NICHT gemacht: gelenke muss {gelenk: Grad} sein, stufen eine Liste davon."
+    stufen, fehler = [], []
+    for x in w[:8]:
+        sauber, f = B.wunsch_pruefen(x); fehler += f
+        if sauber: stufen.append(sauber)
+    g = B.geste(stufen, (args or {}).get("halten_s"))
     if g is None: return "NICHT gemacht: " + ("; ".join(fehler) or "kein Gelenk angegeben") + ". Sag ehrlich, dass du es nicht machst."
     ok, grund = d.bewegung(g, "gehirn")
     _ereignis("werkzeug", "Gelenke bewegen" + ("" if ok else f": {grund}"))

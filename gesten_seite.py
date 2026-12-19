@@ -42,7 +42,7 @@ button:disabled{opacity:.45;cursor:default}button:focus-visible{outline:2px soli
  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 8px"><button class="haupt" id="b_ruhe">Alles in Ruhe</button><p class="meld" id="meld" aria-live="polite"></p></div>
 </section>
 <section class="karte"><h2>Mit den Armen</h2><p class="leise" id="arme_text">Nur wenn Momo sicher steht. Beim Gehen erst anhalten.</p><label style="display:flex;gap:8px;align-items:center;margin:0 0 8px"><input type="checkbox" id="staender"> Momo hängt im Ständer (Arme auch bei stromlosen Beinen; derselbe Schalter wie auf der Seite Bewegung)</label><div class="raster" id="g_arme"></div></section>
-<section class="karte"><h2>Kopf, Antennen und Gesicht</h2><p class="leise">Geht auch beim Gehen.</p><div class="raster" id="g_kopf"></div></section>
+<section class="karte"><h2>Kopf, Antennen und Gesicht</h2><p class="leise">Geht auch beim Gehen.</p><p class="leise" id="kopf_ist"></p><div class="raster" id="g_kopf"></div></section>
 </main>
 <script>
 const $=s=>document.querySelector(s), esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -60,6 +60,8 @@ function zeichnen(){
  c+=L.arme_bereit?chip('Arme bereit','gut'):chip(L.arme_da?(L.arme_eingerichtet?'Arme aus':'Arme nicht angelernt'):'Arme fehlen','warn');
  if(!L.wach)c+=chip('schläft');
  $('#chips').innerHTML=c;
+ const K=L.kopf_soll_ist, nm={neck_pitch:'Hals',head_pitch:'Nicken',head_yaw:'Drehen',head_roll:'Neigen'};
+ $('#kopf_ist').textContent=K?Object.entries(K.gelenke).map(([n,v])=>`${nm[n]||n} Soll ${v.soll}° · Ist ${v.ist===null?'?':v.ist+'°'}`).join('   ')+(K.alter_s===null?'  (Ist nicht gelesen)':''):'';
  let h='';
  if(L.notaus)h='Not-Aus oder Sturz: Momo bewegt sich gerade gar nicht.';
  else if(!L.arme_bereit)h=L.arme_da&&!L.arme_eingerichtet?'Die Arme sind noch nicht angelernt. Das geht auf der Seite „Gelenke“. Bis dahin bleiben sie stromlos.':(L.arme_da?'Die Arme sind gerade ausgeschaltet.':'Momo findet seine Arme gerade nicht.');
