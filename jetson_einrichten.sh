@@ -27,7 +27,7 @@ HEIM=$(getent passwd "$NUTZER" | cut -d: -f6)
 schritt() { printf '\n=== %s\n' "$*"; }
 
 # ---------------------------------------------------------------- 1. Name
-schritt "1/8 Rechnername: $NAME"
+schritt "1/9 Rechnername: $NAME"
 hostnamectl set-hostname "$NAME"
 if grep -q '^127\.0\.1\.1' /etc/hosts; then
   sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$NAME/" /etc/hosts
@@ -36,13 +36,13 @@ else
 fi
 
 # ---------------------------------------------------------------- 2. Pakete
-schritt "2/8 Pakete (openssh-server, avahi für momo.local, ufw, curl)"
+schritt "2/9 Pakete (openssh-server, avahi für momo.local, ufw, curl)"
 apt-get update -q
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-server avahi-daemon ufw curl
 systemctl enable --now ssh avahi-daemon
 
 # ---------------------------------------------------------------- 3. SSH nur mit Schlüssel
-schritt "3/8 SSH: Anmeldung nur mit Schlüssel"
+schritt "3/9 SSH: Anmeldung nur mit Schlüssel"
 AK="$HEIM/.ssh/authorized_keys"
 if [ -s "$AK" ] && grep -qE '^(ssh-ed25519|ssh-rsa|ecdsa-sha2)' "$AK"; then
   cat > /etc/ssh/sshd_config.d/10-momo.conf <<'EOF'
@@ -60,7 +60,7 @@ else
 fi
 
 # ---------------------------------------------------------------- 4. WLAN
-schritt "4/8 WLAN-Profile"
+schritt "4/9 WLAN-Profile"
 WLAN=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2=="wifi"{print $1; exit}')
 [ -n "$WLAN" ] || { echo "Keine WLAN-Karte gefunden (nmcli device). Karte und Antennen prüfen."; exit 1; }
 echo "WLAN-Karte: $WLAN"
@@ -87,7 +87,7 @@ unset psk
 echo "Hinweis: Firmen-WLAN mit Benutzer + Passwort (WPA2-Enterprise) bei Bedarf mit nmcli von Hand anlegen."
 
 # ---------------------------------------------------------------- 5. Notfall-WLAN
-schritt "5/8 Notfall-WLAN \"$HOTSPOT_SSID\" (nur wenn nach ${NOTFALL_WARTEN}s kein Netz da ist)"
+schritt "5/9 Notfall-WLAN \"$HOTSPOT_SSID\" (nur wenn nach ${NOTFALL_WARTEN}s kein Netz da ist)"
 while true; do
   read -r -s -p "Passwort für $HOTSPOT_SSID (mind. 8 Zeichen): " hpsk; echo
   [ "${#hpsk}" -ge 8 ] && break
@@ -128,7 +128,7 @@ systemctl enable momo-netz-notfall.service
 echo "Im Notfall-WLAN: ssh $NUTZER@10.42.0.1"
 
 # ---------------------------------------------------------------- 6. Tailscale
-schritt "6/8 Tailscale"
+schritt "6/9 Tailscale"
 if ! command -v tailscale >/dev/null; then
   # Paketquelle von Tailscale mit Signaturschlüssel statt „curl … | sh“: apt prüft jedes Paket.
   . /etc/os-release
@@ -146,7 +146,7 @@ else
 fi
 
 # ---------------------------------------------------------------- 7. Firewall
-schritt "7/8 Firewall (ufw): rein nur SSH und Dashboard, aus privaten Netzen und über Tailscale"
+schritt "7/9 Firewall (ufw): rein nur SSH und Dashboard, aus privaten Netzen und über Tailscale"
 # Über Tailscale nur, was Momo anbietet: SSH, Dashboard (8080) und die sichere Adresse von Tailscale Serve (443).
 # Wie früher alles über Tailscale erlauben: sudo MOMO_TAILNET_ALLES=1 bash jetson_einrichten.sh
 TAILNET_PORTS="${MOMO_TAILNET_PORTS:-22 443 8080}"
@@ -202,11 +202,21 @@ chmod 440 /etc/sudoers.d/momo-studio
 visudo -cf /etc/sudoers.d/momo-studio >/dev/null || rm -f /etc/sudoers.d/momo-studio
 
 # ---------------------------------------------------------------- 8. Kopf: Treiber und Rechte
-schritt "8/8 Kopf: Pakete, Rechte (dialout, audio), Treiber CH340 (Gesicht)"
+schritt "8/9 Kopf: Pakete, Rechte (dialout, audio), Treiber CH340 (Gesicht)"
 DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-serial alsa-utils v4l-utils dfu-util ffmpeg
 usermod -aG dialout,audio "${SUDO_USER:-momo}"
 # JetPack 7 hat ch341 nicht im Kernel: selbst bauen, nach jedem Kernel-Update erneut
 bash "$(dirname "$0")/ch341_bauen.sh" || echo "  !! CH340-Treiber nicht gebaut (Grund steht darüber), das Gesicht bleibt dunkel. Später erneut: sudo bash $(dirname "$0")/ch341_bauen.sh"
+
+# ---------------------------------------------------------------- 9. Gesicht aufs Display
+# Ein fabrikneues Display kennt Momos Ausdrücke nicht. Es steckt dafür einmal per USB-C am Jetson, bevor es in den Kopf kommt.
+schritt "9/9 Gesicht aufs Display spielen (einmalig)"
+GESICHT="$(dirname "$0")/gesicht_aufspielen.sh"
+if [ -f "$GESICHT" ]; then
+  bash "$GESICHT" || echo "  Gesicht nicht aufgespielt. Vor dem Einbau des Displays nachholen: bash ~/inbetriebnahme/gesicht_aufspielen.sh"
+else
+  echo "  gesicht_aufspielen.sh liegt nicht neben diesem Skript. Vor dem Einbau des Displays nachholen (README, Installation)."
+fi
 
 schritt "Fertig"
 echo "Name:        $NAME   (momo.local im selben Netz, momo über Tailscale)"

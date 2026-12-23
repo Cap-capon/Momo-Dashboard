@@ -63,7 +63,7 @@ Speicher wird knapp) und Erfahrung mit Linux, SSH und Python. Oberfläche, Anlei
 | Dashboard (Web) | `momo_blick.py` (Server), `*_seite.py` (Seiten), `web/` (Aussehen, Momos Kopf in 3D, Schriften, Symbole) |
 | Gehirn | `gespraech.py` (Hören, Denken, Sprechen), `stimme.py`, `sehen.py`, `stimmerkennung.py`, `weckwort.py`, `wissen.py`, `alltag.py`, `faehigkeiten/` … |
 | Inbetriebnahme | ein Skript je Modul (Servos, IMU, Strommesser, Fußschalter, UART, Sensorik, Kopf), Reihenfolge in `INBETRIEBNAHME.md` |
-| Einrichtung Jetson | `jetson_einrichten.sh`, `gehirn_installieren.sh`, `stimme_installieren.sh`, `dienst_einrichten.sh` |
+| Einrichtung Jetson | `jetson_einrichten.sh`, `gesicht_aufspielen.sh`, `gehirn_installieren.sh`, `stimme_installieren.sh`, `dienst_einrichten.sh` |
 | Firmware | `gesicht_firmware/` (Gesicht am ELECROW CrowPanel 5″), `esp32_front/` (Sensorik), `xiao_schlaf/` (ReSpeaker Lite) |
 | Tests | `tests/pruefen.py` (Prüfsuite mit Attrappen), `tests/szenario.py` |
 
@@ -100,7 +100,17 @@ ssh -t momo@momo.local "bash ~/inbetriebnahme/gehirn_installieren.sh"
 ssh -t momo@momo.local "bash ~/inbetriebnahme/stimme_installieren.sh"
 ```
 
-**4. Gesicht einmal per USB aufspielen** (CrowPanel am Rechner, `pip install esptool`). Spätere Fassungen spielt Momo selbst auf.
+**4. Gesicht aufs Display spielen** (einmal, bevor das Display in den Kopf kommt). Schritt 2 fragt am Ende schon danach: Display mit
+einem USB-C-Datenkabel an den Jetson stecken, wenn das Skript es sagt. Lag es da noch nicht bereit, jetzt nachholen. Spätere
+Fassungen spielt Momo beim Start selbst auf.
+
+```bash
+ssh -t momo@momo.local "bash ~/inbetriebnahme/gesicht_aufspielen.sh"
+```
+
+**Noch nicht am echten Display getestet** (Stand 23.12.2026), nur mit einem nachgestellten Display-Chip. Antwortet das Display nicht:
+BOOT gedrückt halten, RESET kurz drücken, BOOT loslassen und noch einmal starten. Rückmeldungen gern als Issue. Es geht weiterhin auch
+am Rechner (Display dort anstecken, `pip install esptool`):
 
 ```bash
 esptool --chip esp32s3 --port <anschluss> write-flash 0x0 inbetriebnahme/gesicht_firmware/momo_gesicht_*_ab_0x0.bin
@@ -266,9 +276,16 @@ scp -r inbetriebnahme momo@<jetson-ip>:~/
 ssh -t momo@<jetson-ip> "sudo bash ~/inbetriebnahme/jetson_einrichten.sh"      # name, Wi-Fi, SSH, Tailscale, firewall
 ssh -t momo@momo.local "bash ~/inbetriebnahme/gehirn_installieren.sh"          # several GB, about an hour
 ssh -t momo@momo.local "bash ~/inbetriebnahme/stimme_installieren.sh"
-esptool --chip esp32s3 --port <port> write-flash 0x0 inbetriebnahme/gesicht_firmware/momo_gesicht_*_ab_0x0.bin   # face, once
+ssh -t momo@momo.local "bash ~/inbetriebnahme/gesicht_aufspielen.sh"           # face, once; skip if done during jetson_einrichten.sh
 bash inbetriebnahme/momo_update.sh                                             # start Momo; same command for every update
 ```
+
+**Face:** a new display does not know Momo's expressions yet. The Jetson installs them once over USB-C, before the display goes into the
+head: `jetson_einrichten.sh` asks for it at the end, `gesicht_aufspielen.sh` does it later. Use a USB-C data cable and plug it in when
+the script says so. Momo installs newer versions himself at start-up. **Not yet tested on a real display** (23 Dec 2026), only against an
+emulated display chip; if the display does not answer, hold BOOT, tap RESET, release BOOT and run it again, and please open an issue.
+From a computer instead (`pip install esptool`):
+`esptool --chip esp32s3 --port <port> write-flash 0x0 inbetriebnahme/gesicht_firmware/momo_gesicht_*_ab_0x0.bin`
 
 Then open `http://momo.local:8080` and log in as `momo` with that user's password. Other address: `MOMO_JETSON=momo@<address>`.
 Our Momo runs this software. The first-time setup ran from a fresh clone in empty containers (Ubuntu 24.04 arm64 for the Jetson,

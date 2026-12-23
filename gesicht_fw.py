@@ -125,7 +125,8 @@ def pruefen(port, baud=921600, oeffnen=None, ordner=None):
         time.sleep(0.3); L = Leitung(s)
         da, ist = L.version()
         if not da:
-            print("  Gesicht-Firmware: Display antwortet nicht auf ping, kein Update"); return None
+            print("  Gesicht-Firmware: Display antwortet nicht auf ping, kein Update. Ist es neu und hat noch nie Momos Gesicht gezeigt: "
+                  "gesicht_aufspielen.sh (einmal per USB-C)"); return None
         merk = _merk_lesen()
         ja, grund = noetig(ist, soll, merk)
         if not ja:

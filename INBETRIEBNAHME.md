@@ -18,7 +18,7 @@ Kein Framework, keine Abhängigkeit zur späteren Robotersoftware.
 | 8 | UART Pi ↔ Jetson | beide | `uart_pi_jetson.py` | 3 Dupont-Leitungen, Konsole auf dem Port aus |
 | 9 | Front-Sensorik | Jetson | `esp32_front/` flashen, dann `esp32_lesen.py` | ESP32 am USB-A 4 |
 | 10 | Gesicht CrowPanel: Bild, Licht, Touch, UART1-Schleife | Mac | Sketch `crowpanel_test/` mit der Arduino IDE (Board „ESP32S3 Dev Module“, Flash 16 MB QIO, PSRAM OPI) | USB-C am Mac, Funktionsschalter S1 = 0, S0 = 1 |
-| 11 | Gesicht Momo (32 Ausdrücke, Sprechen, Touch) | Mac | `gesicht_firmware/`: einmal per USB aufspielen (README, Installation), spätere Fassungen spielt Momo selbst auf | Nr. 10 bestanden |
+| 11 | Gesicht Momo (49 Ausdrücke, Sprechen, Touch) | Jetson | `gesicht_aufspielen.sh`: einmal, bevor das Display in den Kopf kommt (fragt auch `jetson_einrichten.sh` am Ende); spätere Fassungen spielt Momo selbst auf | Nr. 10 bestanden |
 | 12 | ReSpeaker Lite: XIAO stilllegen, XMOS auf USB-Firmware | Mac oder Jetson | `xiao_schlaf/` über die USB-C-Buchse am XIAO flashen (`-b esp32:esp32:XIAO_ESP32S3`); XMOS: `dfu-util -l`, `arecord -l` | Antenne am XIAO abgezogen |
 | 13 | Ganzer Kopf am Jetson: USB, Gesicht (ping/Touch), Antennen, Kamerabild, Mikrofonpegel, Testton, Whisper, Sprachmodell; Bericht ✓/✗ mit nächstem Schritt | Jetson | `kopf_check.py` (Ergebnis in `~/momo_check/`) | D5 am Jetson USB-A 1, Mini560 an, `gehirn_installieren.sh` durchgelaufen |
 | 14 | Erster Sprachbefehl „wackel mit den Antennen“ | Jetson | `sprachbefehl_test.py` (Stufen `--nur-antennen`, `--text`, Mikro) | Nr. 13 bestanden |
